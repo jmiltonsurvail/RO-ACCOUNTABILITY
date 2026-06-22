@@ -6,6 +6,7 @@ import {
   reResolveGoToConnectAdvisorExtensionsAction,
   syncGoToCallTrackingAction,
   syncGoToMessagingAction,
+  unsubscribeGoToConnectAdvisorMessagingAction,
   updateGoToConnectAdvisorExtensionAction,
 } from "@/app/manager/settings/integrations/goto-connect/actions";
 import { getManagerAlertCount } from "@/lib/alerts";
@@ -354,16 +355,28 @@ export default async function ManagerGoToConnectSettingsPage({
                   <span className="mt-2 block break-all text-xs text-slate-500">
                     {advisor.gotoConnectMessagingSubscriptionId
                       ? `Subscribed: ${advisor.gotoConnectMessagingSubscriptionId}`
+                      : advisor.gotoConnectMessagingSubscriptionConfiguredAt
+                        ? "Subscribed in GoTo; id unavailable"
                       : "Not subscribed yet"}
                   </span>
                 </label>
-                <div className="flex items-end">
+                <div className="flex flex-col justify-end gap-2">
                   <button
                     className="w-full rounded-full border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:border-slate-400 hover:text-slate-950"
                     type="submit"
                   >
                     Save + Resolve
                   </button>
+                  {advisor.gotoConnectMessagingSubscriptionConfiguredAt ||
+                  advisor.gotoConnectMessagingSubscriptionId ? (
+                    <button
+                      className="w-full rounded-full border border-rose-200 px-4 py-3 text-sm font-semibold text-rose-700 transition hover:border-rose-300 hover:text-rose-800"
+                      formAction={unsubscribeGoToConnectAdvisorMessagingAction}
+                      type="submit"
+                    >
+                      Unsubscribe
+                    </button>
+                  ) : null}
                 </div>
               </form>
             ))}

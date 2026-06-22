@@ -6,7 +6,9 @@ import {
   resolveGoToAccount,
   resolveGoToLineByExtension,
   resolveGoToLinesByExtensions,
+  subscribeToGoToMessages,
   testGoToConnection,
+  unsubscribeFromGoToMessages,
 } from "./goto-connect";
 
 describe("GoTo Connect helpers", () => {
@@ -448,5 +450,94 @@ describe("GoTo Connect helpers", () => {
       providerMessage: null,
       status: 400,
     });
+  });
+
+  it("returns a GoTo messaging subscription id after subscribing", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      json: async () => ({
+        id: "subscription_123",
+      }),
+      ok: true,
+      status: 201,
+    } as Response);
+
+    await expect(
+      subscribeToGoToMessages({
+        accessToken: "token",
+        channelId: "channel_123",
+        ownerPhoneNumber: "+15555550100",
+      }),
+    ).resolves.toEqual({
+      alreadyExists: false,
+      subscriptionId: "subscription_123",
+    });
+  });
+
+  it("treats a GoTo messaging subscription conflict as already subscribed", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          errorCode: "CONFLICT",
+          message: "Subscription already exists.",
+        }),
+        {
+          headers: {
+            "Content-Type": "application/json",
+          },
+          status: 409,
+        },
+      ),
+    );
+
+    await expect(
+      subscribeToGoToMessages({
+        accessToken: "token",
+        channelId: "channel_123",
+        ownerPhoneNumber: "+15555550100",
+      }),
+    ).resolves.toEqual({
+      alreadyExists: true,
+      subscriptionId: null,
+    });
+  });
+
+  it("deletes a GoTo messaging subscription", async () => {
+    const fetchMock = vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+      status: 204,
+    } as Response);
+
+    await expect(
+      unsubscribeFromGoToMessages({
+        accessToken: "token",
+        ownerPhoneNumber: "+15555550100",
+        subscriptionId: "subscription_123",
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.goto.com/messaging/v1/subscriptions/subscription_123",
+      {
+        headers: {
+          Authorization: "Bearer token",
+        },
+        method: "DELETE",
+      },
+    );
+  });
+
+  it("treats a missing GoTo messaging subscription as already unsubscribed", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: false,
+      status: 404,
+    } as Response);
+
+    await expect(
+      unsubscribeFromGoToMessages({
+        accessToken: "token",
+        ownerPhoneNumber: "+15555550100",
+        subscriptionId: "subscription_123",
+      }),
+    ).resolves.toBeUndefined();
   });
 });

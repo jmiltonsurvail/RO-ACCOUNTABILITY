@@ -126,6 +126,14 @@ type GoToApiErrorResponse = {
   message?: string;
 };
 
+async function readGoToApiErrorPayload(response: Response) {
+  try {
+    return (await response.json()) as GoToApiErrorResponse;
+  } catch {
+    return null;
+  }
+}
+
 export type GoToFailureDetails = {
   constraintMessage: string | null;
   description: string | null;
@@ -957,14 +965,7 @@ function getGoToConstraintMessage(payload: GoToApiErrorResponse | null) {
 }
 
 export async function getGoToMessageFailureDetails(response: Response): Promise<GoToFailureDetails> {
-  let payload: GoToApiErrorResponse | null = null;
-
-  try {
-    payload = (await response.json()) as GoToApiErrorResponse;
-  } catch {
-    payload = null;
-  }
-
+  const payload = await readGoToApiErrorPayload(response);
   const constraintMessage = getGoToConstraintMessage(payload);
   const description = payload?.description ?? null;
   const providerMessage = payload?.message ?? null;
@@ -1095,9 +1096,36 @@ export async function subscribeToGoToMessages(input: {
   });
 
   if (!response.ok) {
+    const payload = await readGoToApiErrorPayload(response);
+    const constraintMessage = getGoToConstraintMessage(payload);
+    const errorCode = payload?.errorCode ?? null;
+    const providerDescription = payload?.description ?? null;
+    const providerMessage = payload?.message ?? null;
+
+    if (response.status === 409) {
+      logGoTo("warn", "subscribe-messages:already-exists", {
+        channelId: input.channelId,
+        constraintMessage,
+        errorCode,
+        ownerPhoneNumber: input.ownerPhoneNumber,
+        providerDescription,
+        providerMessage,
+        status: response.status,
+      });
+
+      return {
+        alreadyExists: true,
+        subscriptionId: null,
+      };
+    }
+
     logGoTo("error", "subscribe-messages:failed", {
       channelId: input.channelId,
+      constraintMessage,
+      errorCode,
       ownerPhoneNumber: input.ownerPhoneNumber,
+      providerDescription,
+      providerMessage,
       status: response.status,
     });
     throw new Error(`GoTo messaging subscription failed with status ${response.status}.`);
@@ -1121,7 +1149,56 @@ export async function subscribeToGoToMessages(input: {
     subscriptionId: payload.id,
   });
 
-  return payload.id;
+  return {
+    alreadyExists: false,
+    subscriptionId: payload.id,
+  };
+}
+
+export async function unsubscribeFromGoToMessages(input: {
+  accessToken: string;
+  ownerPhoneNumber: string;
+  subscriptionId: string;
+}) {
+  logGoTo("info", "unsubscribe-messages:start", {
+    ownerPhoneNumber: input.ownerPhoneNumber,
+    subscriptionId: input.subscriptionId,
+  });
+
+  const response = await fetch(
+    `https://api.goto.com/messaging/v1/subscriptions/${encodeURIComponent(
+      input.subscriptionId,
+    )}`,
+    {
+      headers: {
+        Authorization: `Bearer ${input.accessToken}`,
+      },
+      method: "DELETE",
+    },
+  );
+
+  if (response.ok || response.status === 404) {
+    logGoTo(response.status === 404 ? "warn" : "info", "unsubscribe-messages:success", {
+      alreadyMissing: response.status === 404,
+      ownerPhoneNumber: input.ownerPhoneNumber,
+      status: response.status,
+      subscriptionId: input.subscriptionId,
+    });
+    return;
+  }
+
+  const payload = await readGoToApiErrorPayload(response);
+  logGoTo("error", "unsubscribe-messages:failed", {
+    constraintMessage: getGoToConstraintMessage(payload),
+    errorCode: payload?.errorCode ?? null,
+    ownerPhoneNumber: input.ownerPhoneNumber,
+    providerDescription: payload?.description ?? null,
+    providerMessage: payload?.message ?? null,
+    status: response.status,
+    subscriptionId: input.subscriptionId,
+  });
+
+  throw new Error(`GoTo messaging unsubscribe failed with status ${response.status}.`);
 }
 
 export async function subscribeToGoToCallEvents(input: {
