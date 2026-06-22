@@ -356,7 +356,7 @@ export default async function ManagerGoToConnectSettingsPage({
                     {advisor.gotoConnectMessagingSubscriptionId
                       ? `Subscribed: ${advisor.gotoConnectMessagingSubscriptionId}`
                       : advisor.gotoConnectMessagingSubscriptionConfiguredAt
-                        ? "Subscribed in GoTo; id unavailable"
+                        ? "GoTo conflict; id unavailable"
                       : "Not subscribed yet"}
                   </span>
                 </label>

@@ -128,10 +128,40 @@ type GoToApiErrorResponse = {
 
 async function readGoToApiErrorPayload(response: Response) {
   try {
-    return (await response.json()) as GoToApiErrorResponse;
+    return (await response.json()) as GoToApiErrorResponse & Record<string, unknown>;
   } catch {
     return null;
   }
+}
+
+function getGoToSubscriptionIdFromPayload(payload: Record<string, unknown> | null) {
+  const directId =
+    typeof payload?.id === "string"
+      ? payload.id
+      : typeof payload?.subscriptionId === "string"
+        ? payload.subscriptionId
+        : typeof payload?.resourceId === "string"
+          ? payload.resourceId
+          : null;
+
+  if (directId) {
+    return directId;
+  }
+
+  const items = payload?.items;
+  if (Array.isArray(items)) {
+    const firstItem = items.find(
+      (item): item is { id: string } =>
+        typeof item === "object" &&
+        item !== null &&
+        "id" in item &&
+        typeof item.id === "string",
+    );
+
+    return firstItem?.id ?? null;
+  }
+
+  return null;
 }
 
 export type GoToFailureDetails = {
@@ -1103,19 +1133,28 @@ export async function subscribeToGoToMessages(input: {
     const providerMessage = payload?.message ?? null;
 
     if (response.status === 409) {
+      const existingSubscriptionId = getGoToSubscriptionIdFromPayload(payload);
+
       logGoTo("warn", "subscribe-messages:already-exists", {
         channelId: input.channelId,
         constraintMessage,
         errorCode,
+        existingSubscriptionId,
         ownerPhoneNumber: input.ownerPhoneNumber,
         providerDescription,
         providerMessage,
         status: response.status,
       });
 
+      if (!existingSubscriptionId) {
+        throw new Error(
+          "GoTo says this advisor already has a text notification subscription, but did not return the subscription id. Unsubscribe the advisor in GoTo or use a new GoTo notification channel, then sync again.",
+        );
+      }
+
       return {
         alreadyExists: true,
-        subscriptionId: null,
+        subscriptionId: existingSubscriptionId,
       };
     }
 

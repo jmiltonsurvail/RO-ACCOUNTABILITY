@@ -473,7 +473,36 @@ describe("GoTo Connect helpers", () => {
     });
   });
 
-  it("treats a GoTo messaging subscription conflict as already subscribed", async () => {
+  it("recovers the subscription id from a GoTo messaging subscription conflict", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          errorCode: "CONFLICT",
+          id: "subscription_123",
+          message: "Subscription already exists.",
+        }),
+        {
+          headers: {
+            "Content-Type": "application/json",
+          },
+          status: 409,
+        },
+      ),
+    );
+
+    await expect(
+      subscribeToGoToMessages({
+        accessToken: "token",
+        channelId: "channel_123",
+        ownerPhoneNumber: "+15555550100",
+      }),
+    ).resolves.toEqual({
+      alreadyExists: true,
+      subscriptionId: "subscription_123",
+    });
+  });
+
+  it("does not mark a GoTo messaging subscription conflict as subscribed without an id", async () => {
     vi.spyOn(global, "fetch").mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -495,10 +524,9 @@ describe("GoTo Connect helpers", () => {
         channelId: "channel_123",
         ownerPhoneNumber: "+15555550100",
       }),
-    ).resolves.toEqual({
-      alreadyExists: true,
-      subscriptionId: null,
-    });
+    ).rejects.toThrow(
+      "GoTo says this advisor already has a text notification subscription, but did not return the subscription id.",
+    );
   });
 
   it("deletes a GoTo messaging subscription", async () => {
