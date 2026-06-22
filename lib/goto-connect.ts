@@ -126,6 +126,15 @@ type GoToApiErrorResponse = {
   message?: string;
 };
 
+export type GoToFailureDetails = {
+  constraintMessage: string | null;
+  description: string | null;
+  errorCode: string | null;
+  message: string;
+  providerMessage: string | null;
+  status: number;
+};
+
 export const goToOauthScopes = [
   "users.v1.lines.read",
   "calls.v2.initiate",
@@ -932,7 +941,22 @@ export function getGoToSmsPayload(input: {
   };
 }
 
-export async function getGoToMessageFailureMessage(response: Response) {
+function getGoToConstraintMessage(payload: GoToApiErrorResponse | null) {
+  return (
+    payload?.constraintViolations
+      ?.map((violation) => {
+        if (violation.field && violation.description) {
+          return `${violation.field}: ${violation.description}`;
+        }
+
+        return violation.description ?? violation.field ?? null;
+      })
+      .filter((value): value is string => Boolean(value))
+      .join("; ") || null
+  );
+}
+
+export async function getGoToMessageFailureDetails(response: Response): Promise<GoToFailureDetails> {
   let payload: GoToApiErrorResponse | null = null;
 
   try {
@@ -941,46 +965,49 @@ export async function getGoToMessageFailureMessage(response: Response) {
     payload = null;
   }
 
-  const constraintMessage = payload?.constraintViolations
-    ?.map((violation) => {
-      if (violation.field && violation.description) {
-        return `${violation.field}: ${violation.description}`;
-      }
-
-      return violation.description ?? violation.field ?? null;
-    })
-    .filter((value): value is string => Boolean(value))
-    .join("; ");
+  const constraintMessage = getGoToConstraintMessage(payload);
+  const description = payload?.description ?? null;
+  const providerMessage = payload?.message ?? null;
+  const errorCode = payload?.errorCode ?? null;
+  let message: string;
 
   if (response.status === 401) {
-    return "GoTo Connect rejected the access token. Reconnect GoTo and try again.";
+    message = "GoTo Connect rejected the access token. Reconnect GoTo and try again.";
+  } else if (response.status === 403 && constraintMessage) {
+    message = `GoTo Connect denied the text request: ${constraintMessage}`;
+  } else if (response.status === 403 && (description || providerMessage)) {
+    message = `GoTo Connect denied the text request: ${description ?? providerMessage}`;
+  } else if (response.status === 403 && errorCode) {
+    message = `GoTo Connect denied the text request: ${errorCode}.`;
+  } else if (response.status === 403) {
+    message =
+      "GoTo Connect denied the text request. Reconnect GoTo with the messaging.v1.send scope and confirm the sender number has SMS permission.";
+  } else if (response.status === 429) {
+    message = "GoTo Connect rate-limited the text request. Try again in a moment.";
+  } else if (constraintMessage) {
+    message = `GoTo Connect rejected the text request: ${constraintMessage}`;
+  } else if (description) {
+    message = description;
+  } else if (providerMessage) {
+    message = providerMessage;
+  } else if (errorCode) {
+    message = `GoTo Connect returned ${errorCode}.`;
+  } else {
+    message = `GoTo Connect text request failed with status ${response.status}.`;
   }
 
-  if (response.status === 403) {
-    return "GoTo Connect denied the text request. Reconnect GoTo with the messaging.v1.send scope and confirm the sender number has SMS permission.";
-  }
+  return {
+    constraintMessage,
+    description,
+    errorCode,
+    message,
+    providerMessage,
+    status: response.status,
+  };
+}
 
-  if (response.status === 429) {
-    return "GoTo Connect rate-limited the text request. Try again in a moment.";
-  }
-
-  if (constraintMessage) {
-    return `GoTo Connect rejected the text request: ${constraintMessage}`;
-  }
-
-  if (payload?.description) {
-    return payload.description;
-  }
-
-  if (payload?.message) {
-    return payload.message;
-  }
-
-  if (payload?.errorCode) {
-    return `GoTo Connect returned ${payload.errorCode}.`;
-  }
-
-  return `GoTo Connect text request failed with status ${response.status}.`;
+export async function getGoToMessageFailureMessage(response: Response) {
+  return (await getGoToMessageFailureDetails(response)).message;
 }
 
 export async function createGoToNotificationChannel(input: {

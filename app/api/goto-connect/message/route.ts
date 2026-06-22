@@ -3,7 +3,7 @@ import { type NextRequest } from "next/server";
 import { getServerAuthSession } from "@/lib/auth";
 import {
   getGoToConnectSettingsWithAccessToken,
-  getGoToMessageFailureMessage,
+  getGoToMessageFailureDetails,
   getGoToSmsPayload,
   normalizePhoneForGoToDialString,
 } from "@/lib/goto-connect";
@@ -242,17 +242,22 @@ export async function POST(request: NextRequest) {
   });
 
   if (!response.ok) {
-    const failureMessage = await getGoToMessageFailureMessage(response);
+    const failureDetails = await getGoToMessageFailureDetails(response);
     logGoTo("error", "message:failed", {
       asmNumber: repairOrder.asmNumber,
-      failureMessage,
+      constraintMessage: failureDetails.constraintMessage,
+      errorCode: failureDetails.errorCode,
+      failureMessage: failureDetails.message,
       organizationId,
+      providerDescription: failureDetails.description,
+      providerMessage: failureDetails.providerMessage,
       repairOrderId: repairOrder.id,
       roNumber,
+      status: failureDetails.status,
     });
 
     return sendMessageResult(request, {
-      message: failureMessage,
+      message: failureDetails.message,
       returnTo,
       roNumber,
       status: "error",

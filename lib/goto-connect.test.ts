@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getGoToCallFailureMessage,
+  getGoToMessageFailureDetails,
+  getGoToMessageFailureMessage,
   resolveGoToAccount,
   resolveGoToLineByExtension,
   resolveGoToLinesByExtensions,
@@ -395,5 +397,56 @@ describe("GoTo Connect helpers", () => {
     ).resolves.toBe(
       "GoTo Connect rejected the call request: from.lineId: The value is malformed.",
     );
+  });
+
+  it("keeps GoTo text denial details when a 403 response includes a provider message", async () => {
+    await expect(
+      getGoToMessageFailureMessage(
+        new Response(
+          JSON.stringify({
+            errorCode: "SENDER_NOT_SMS_ENABLED",
+            message: "Owner phone number cannot send SMS.",
+          }),
+          {
+            headers: {
+              "Content-Type": "application/json",
+            },
+            status: 403,
+          },
+        ),
+      ),
+    ).resolves.toBe("GoTo Connect denied the text request: Owner phone number cannot send SMS.");
+  });
+
+  it("returns sanitized GoTo text failure details for logging", async () => {
+    await expect(
+      getGoToMessageFailureDetails(
+        new Response(
+          JSON.stringify({
+            constraintViolations: [
+              {
+                description: "The value is malformed.",
+                field: "ownerPhoneNumber",
+              },
+            ],
+            errorCode: "INVALID_REQUEST",
+          }),
+          {
+            headers: {
+              "Content-Type": "application/json",
+            },
+            status: 400,
+          },
+        ),
+      ),
+    ).resolves.toEqual({
+      constraintMessage: "ownerPhoneNumber: The value is malformed.",
+      description: null,
+      errorCode: "INVALID_REQUEST",
+      message:
+        "GoTo Connect rejected the text request: ownerPhoneNumber: The value is malformed.",
+      providerMessage: null,
+      status: 400,
+    });
   });
 });
