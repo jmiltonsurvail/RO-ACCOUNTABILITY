@@ -66,14 +66,6 @@ function getDueDateTone(value: string | null) {
   return "bg-blue-50 text-blue-800 ring-blue-100";
 }
 
-function getLatestManagerDispatcherNote(repairOrder: AdvisorRepairOrder) {
-  return (
-    repairOrder.advisorNotes.find(
-      (entry) => entry.userRole === "MANAGER" || entry.userRole === "DISPATCHER",
-    ) ?? null
-  );
-}
-
 export function AdvisorRoBoard({
   repairOrders,
   slaSettings,
@@ -359,7 +351,7 @@ export function AdvisorRoBoard({
                   <th className="px-3 py-2 font-medium">Status</th>
                   <th className="bg-zinc-100 px-3 py-2 font-semibold text-zinc-800">Due Date</th>
                   <th className="px-3 py-2 font-medium">Tech Promised Date</th>
-                  <th className="px-3 py-2 font-medium">Last Note</th>
+                  <th className="px-3 py-2 font-medium">Blocker Reason</th>
                   <th className="px-3 py-2 font-medium">Actions</th>
                 </tr>
               </thead>
@@ -368,8 +360,6 @@ export function AdvisorRoBoard({
                   const blocker = repairOrder.blockerState;
                   const contactedToday = hasRepairOrderContactToday(repairOrder);
                   const dueDate = blocker?.techPromisedDate ?? repairOrder.promisedAtNormalized;
-                  const latestManagerDispatcherNote =
-                    getLatestManagerDispatcherNote(repairOrder);
                   const latestContact = repairOrder.contactRecords[0] ?? null;
                   const latestCallRecord =
                     repairOrder.callSessions[0] ??
@@ -482,9 +472,6 @@ export function AdvisorRoBoard({
                                 Missed Inbound Call
                               </span>
                             ) : null}
-                            <span className="rounded-md bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-700">
-                              {blocker ? blockerReasonLabels[blocker.blockerReason] : "No blocker"}
-                            </span>
                             {repairOrder.repairValue ? (
                               <span className="rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-white">
                                 {repairValueLabels[repairOrder.repairValue]}
@@ -514,19 +501,7 @@ export function AdvisorRoBoard({
                             : "Not set"}
                         </td>
                         <td className="max-w-xs px-3 py-3 align-middle text-zinc-700">
-                          {latestManagerDispatcherNote ? (
-                            <div>
-                              <p className="line-clamp-2 text-sm leading-5">
-                                {latestManagerDispatcherNote.note}
-                              </p>
-                              <p className="mt-1 text-xs text-zinc-500">
-                                {latestManagerDispatcherNote.userLabel ?? "Staff"} ·{" "}
-                                {formatDateTime(latestManagerDispatcherNote.createdAt)}
-                              </p>
-                            </div>
-                          ) : (
-                            "No manager/dispatcher note"
-                          )}
+                          {blocker ? blockerReasonLabels[blocker.blockerReason] : "No blocker"}
                         </td>
                         <td className="px-3 py-3 align-middle">
                           {callHref ? (
