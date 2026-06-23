@@ -51,6 +51,7 @@ export default async function ManagerGoToConnectSettingsPage({
         gotoConnectMessagingSubscriptionConfiguredAt: true,
         gotoConnectMessagingSubscriptionId: true,
         gotoConnectSmsPhoneNumber: true,
+        gotoConnectUserKey: true,
         id: true,
         name: true,
       },
@@ -84,6 +85,11 @@ export default async function ManagerGoToConnectSettingsPage({
     (advisor) =>
       Boolean(advisor.gotoConnectSmsPhoneNumber?.trim()) &&
       !advisor.gotoConnectLineId?.trim(),
+  );
+  const smsWithoutUserKeyAdvisors = advisors.filter(
+    (advisor) =>
+      Boolean(advisor.gotoConnectSmsPhoneNumber?.trim()) &&
+      !advisor.gotoConnectUserKey?.trim(),
   );
   const webhookOrigin = process.env.NEXTAUTH_URL?.trim() ?? "";
   const diagnosticItems = [
@@ -155,6 +161,14 @@ export default async function ManagerGoToConnectSettingsPage({
           : "All advisors with SMS numbers have resolved line mappings.",
       label: "Advisor Line Mapping",
       status: smsWithoutLineAdvisors.length > 0 ? "warning" : "ok",
+    },
+    {
+      detail:
+        smsWithoutUserKeyAdvisors.length > 0
+          ? `${smsWithoutUserKeyAdvisors.length} advisor${smsWithoutUserKeyAdvisors.length === 1 ? "" : "s"} have SMS numbers but no GoTo user key for send-on-behalf.`
+          : "All advisors with SMS numbers have GoTo user keys.",
+      label: "GoTo User Key",
+      status: smsWithoutUserKeyAdvisors.length > 0 ? "warning" : "ok",
     },
   ] as const;
   const diagnosticStatusClass = {
@@ -501,6 +515,11 @@ export default async function ManagerGoToConnectSettingsPage({
                   </p>
                   <p className="mt-2 break-all text-sm text-slate-900">
                     {advisor.gotoConnectLineId || "Not resolved yet"}
+                  </p>
+                  <p className="mt-2 break-all text-xs text-slate-500">
+                    {advisor.gotoConnectUserKey
+                      ? `User key: ${advisor.gotoConnectUserKey}`
+                      : "User key not resolved"}
                   </p>
                 </div>
                 <label className="block">

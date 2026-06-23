@@ -138,6 +138,7 @@ model User {
   techNumber           Int?
   gotoConnectExtension String?
   gotoConnectLineId    String?
+  gotoConnectUserKey   String?
   gotoConnectSmsPhoneNumber String?
   gotoConnectMessagingSubscriptionId String?
   gotoConnectMessagingSubscriptionConfiguredAt DateTime?

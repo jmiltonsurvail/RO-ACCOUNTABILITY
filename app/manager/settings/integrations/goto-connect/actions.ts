@@ -340,6 +340,7 @@ async function reResolveAdvisorLines(input: {
     select: {
       gotoConnectExtension: true,
       gotoConnectLineId: true,
+      gotoConnectUserKey: true,
       id: true,
     },
   });
@@ -358,8 +359,9 @@ async function reResolveAdvisorLines(input: {
       const extension = advisor.gotoConnectExtension?.trim() ?? null;
       const resolvedLine = extension ? lineMap.get(extension) : null;
       const nextLineId = resolvedLine?.lineId ?? null;
+      const nextUserKey = resolvedLine?.userKey ?? null;
 
-      if (nextLineId !== advisor.gotoConnectLineId) {
+      if (nextLineId !== advisor.gotoConnectLineId || nextUserKey !== advisor.gotoConnectUserKey) {
         updatedCount += 1;
       }
 
@@ -373,6 +375,7 @@ async function reResolveAdvisorLines(input: {
         },
         data: {
           gotoConnectLineId: nextLineId,
+          gotoConnectUserKey: nextUserKey,
         },
       });
     }),
@@ -706,6 +709,7 @@ export async function updateGoToConnectAdvisorExtensionAction(formData: FormData
       gotoConnectExtension: true,
       gotoConnectLineId: true,
       gotoConnectSmsPhoneNumber: true,
+      gotoConnectUserKey: true,
       id: true,
     },
   });
@@ -727,6 +731,7 @@ export async function updateGoToConnectAdvisorExtensionAction(formData: FormData
     data: {
       gotoConnectExtension: nextExtension,
       gotoConnectLineId: resolvedLine?.lineId ?? null,
+      gotoConnectUserKey: resolvedLine?.userKey ?? null,
       gotoConnectMessagingSubscriptionConfiguredAt:
         nextSmsPhoneNumber === existingAdvisor.gotoConnectSmsPhoneNumber
           ? undefined
@@ -746,8 +751,10 @@ export async function updateGoToConnectAdvisorExtensionAction(formData: FormData
       previousExtension: existingAdvisor.gotoConnectExtension,
       previousLineId: existingAdvisor.gotoConnectLineId,
       previousSmsPhoneNumber: existingAdvisor.gotoConnectSmsPhoneNumber,
+      previousUserKey: existingAdvisor.gotoConnectUserKey,
       resolvedLineId: resolvedLine?.lineId ?? null,
       resolvedLineName: resolvedLine?.lineName ?? null,
+      resolvedUserKey: resolvedLine?.userKey ?? null,
       updatedExtension: nextExtension,
       updatedSmsPhoneNumber: nextSmsPhoneNumber,
     },

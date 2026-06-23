@@ -236,6 +236,7 @@ export type ResolvedGoToLine = {
   lineId: string;
   lineName: string | null;
   number: string;
+  userKey: string | null;
 };
 
 export type GoToAccountSummary = {
@@ -653,6 +654,7 @@ function buildGoToLineMap(payload: GoToUsersResponse) {
         lineId: line.id,
         lineName: line.name ?? null,
         number: line.number ?? aliases.canonical,
+        userKey: user.userKey ?? null,
       };
 
       exactLineMap.set(aliases.canonical, resolvedLine);
@@ -980,6 +982,7 @@ export function getGoToSmsPayload(input: {
   body: string;
   contactPhoneNumber: string | null;
   ownerPhoneNumber: string | null;
+  userKey?: string | null;
 }) {
   const body = input.body.trim();
 
@@ -991,6 +994,7 @@ export function getGoToSmsPayload(input: {
     body,
     contactPhoneNumbers: [input.contactPhoneNumber],
     ownerPhoneNumber: input.ownerPhoneNumber,
+    ...(input.userKey ? { userKey: input.userKey } : {}),
   };
 }
 

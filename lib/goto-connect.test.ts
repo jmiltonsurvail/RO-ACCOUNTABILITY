@@ -3,6 +3,7 @@ import {
   getGoToCallFailureMessage,
   getGoToMessageFailureDetails,
   getGoToMessageFailureMessage,
+  getGoToSmsPayload,
   listGoToMessageSubscriptions,
   resolveGoToAccount,
   resolveGoToLineByExtension,
@@ -174,6 +175,41 @@ describe("GoTo Connect helpers", () => {
       lineId: "line_123",
       lineName: "Advisor Desk",
       number: "1545",
+      userKey: null,
+    });
+  });
+
+  it("keeps the GoTo user key when resolving a line by extension", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      json: async () => ({
+        items: [
+          {
+            userKey: "user_123",
+            lines: [
+              {
+                id: "line_123",
+                name: "Advisor Desk",
+                number: "1545",
+              },
+            ],
+          },
+        ],
+      }),
+      ok: true,
+      status: 200,
+    } as Response);
+
+    await expect(
+      resolveGoToLineByExtension({
+        accessToken: "token",
+        accountKey: "account",
+        extension: "1545",
+      }),
+    ).resolves.toEqual({
+      lineId: "line_123",
+      lineName: "Advisor Desk",
+      number: "1545",
+      userKey: "user_123",
     });
   });
 
@@ -227,6 +263,7 @@ describe("GoTo Connect helpers", () => {
       lineId: "line_2001",
       lineName: "Page Two",
       number: "2001",
+      userKey: null,
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -271,6 +308,7 @@ describe("GoTo Connect helpers", () => {
       lineId: "line_523",
       lineName: "Advisor Zero",
       number: "0523",
+      userKey: null,
     });
   });
 
@@ -344,6 +382,7 @@ describe("GoTo Connect helpers", () => {
           lineId: "line_123",
           lineName: "Advisor Desk",
           number: "1545",
+          userKey: null,
         },
       ],
       [
@@ -352,6 +391,7 @@ describe("GoTo Connect helpers", () => {
           lineId: "line_456",
           lineName: "Advisor Two",
           number: "2001",
+          userKey: null,
         },
       ],
     ]);
@@ -450,6 +490,22 @@ describe("GoTo Connect helpers", () => {
         "GoTo Connect rejected the text request: ownerPhoneNumber: The value is malformed.",
       providerMessage: null,
       status: 400,
+    });
+  });
+
+  it("includes the GoTo user key in SMS payloads when available", () => {
+    expect(
+      getGoToSmsPayload({
+        body: "Hello",
+        contactPhoneNumber: "+15555550199",
+        ownerPhoneNumber: "+15555550100",
+        userKey: "user_123",
+      }),
+    ).toEqual({
+      body: "Hello",
+      contactPhoneNumbers: ["+15555550199"],
+      ownerPhoneNumber: "+15555550100",
+      userKey: "user_123",
     });
   });
 

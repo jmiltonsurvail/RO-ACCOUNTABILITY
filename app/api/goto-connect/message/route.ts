@@ -152,6 +152,7 @@ export async function POST(request: NextRequest) {
       },
       select: {
         gotoConnectSmsPhoneNumber: true,
+        gotoConnectUserKey: true,
         id: true,
       },
     }),
@@ -171,16 +172,19 @@ export async function POST(request: NextRequest) {
       ? requestedContactPhoneNumber
       : allowedContactPhoneNumbers[0] ?? null;
   const ownerPhoneNumber = advisor?.gotoConnectSmsPhoneNumber?.trim() || null;
+  const ownerUserKey = advisor?.gotoConnectUserKey?.trim() || null;
   const payload = getGoToSmsPayload({
     body: messageBody,
     contactPhoneNumber,
     ownerPhoneNumber,
+    userKey: ownerUserKey,
   });
 
   logGoTo("info", "message:start", {
     asmNumber: repairOrder.asmNumber,
     hasAccessToken: Boolean(settings.accessToken),
     hasPayload: Boolean(payload),
+    hasUserKey: Boolean(ownerUserKey),
     organizationId,
     repairOrderId: repairOrder.id,
     roNumber,
@@ -248,6 +252,7 @@ export async function POST(request: NextRequest) {
       constraintMessage: failureDetails.constraintMessage,
       errorCode: failureDetails.errorCode,
       failureMessage: failureDetails.message,
+      hasUserKey: Boolean(ownerUserKey),
       organizationId,
       providerDescription: failureDetails.description,
       providerMessage: failureDetails.providerMessage,
