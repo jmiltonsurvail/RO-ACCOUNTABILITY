@@ -3,6 +3,7 @@ import {
   getGoToCallFailureMessage,
   getGoToMessageFailureDetails,
   getGoToMessageFailureMessage,
+  listGoToMessageSubscriptions,
   resolveGoToAccount,
   resolveGoToLineByExtension,
   resolveGoToLinesByExtensions,
@@ -502,21 +503,38 @@ describe("GoTo Connect helpers", () => {
     });
   });
 
-  it("does not mark a GoTo messaging subscription conflict as subscribed without an id", async () => {
-    vi.spyOn(global, "fetch").mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          errorCode: "CONFLICT",
-          message: "Subscription already exists.",
-        }),
-        {
-          headers: {
-            "Content-Type": "application/json",
+  it("looks up the existing GoTo messaging subscription after a conflict without an id", async () => {
+    const fetchMock = vi.spyOn(global, "fetch");
+
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            errorCode: "CONFLICT",
+            message: "Subscription already exists.",
+          }),
+          {
+            headers: {
+              "Content-Type": "application/json",
+            },
+            status: 409,
           },
-          status: 409,
-        },
-      ),
-    );
+        ),
+      )
+      .mockResolvedValueOnce({
+        json: async () => ({
+          items: [
+            {
+              channelId: "channel_123",
+              eventTypes: ["INCOMING_MESSAGE"],
+              id: "subscription_123",
+              ownerPhoneNumber: "+15555550100",
+            },
+          ],
+        }),
+        ok: true,
+        status: 200,
+      } as Response);
 
     await expect(
       subscribeToGoToMessages({
@@ -524,9 +542,53 @@ describe("GoTo Connect helpers", () => {
         channelId: "channel_123",
         ownerPhoneNumber: "+15555550100",
       }),
-    ).rejects.toThrow(
-      "GoTo says this advisor already has a text notification subscription, but did not return the subscription id.",
+    ).resolves.toEqual({
+      alreadyExists: true,
+      subscriptionId: "subscription_123",
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "https://api.goto.com/messaging/v1/subscriptions?pageSize=100&channelId=channel_123&ownerPhoneNumber=%2B15555550100",
+      {
+        headers: {
+          Authorization: "Bearer token",
+        },
+        method: "GET",
+      },
     );
+  });
+
+  it("lists existing GoTo messaging subscriptions", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      json: async () => ({
+        items: [
+          {
+            channelId: "channel_123",
+            eventTypes: ["INCOMING_MESSAGE", "DELIVERY_STATUS"],
+            id: "subscription_123",
+            ownerPhoneNumber: "+15555550100",
+          },
+        ],
+      }),
+      ok: true,
+      status: 200,
+    } as Response);
+
+    await expect(
+      listGoToMessageSubscriptions({
+        accessToken: "token",
+        channelId: "channel_123",
+        ownerPhoneNumber: "+15555550100",
+      }),
+    ).resolves.toEqual([
+      {
+        channelId: "channel_123",
+        eventTypes: ["INCOMING_MESSAGE", "DELIVERY_STATUS"],
+        id: "subscription_123",
+        ownerPhoneNumber: "+15555550100",
+      },
+    ]);
   });
 
   it("deletes a GoTo messaging subscription", async () => {

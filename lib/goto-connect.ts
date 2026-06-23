@@ -135,6 +135,14 @@ async function readGoToApiErrorPayload(response: Response) {
 }
 
 function getGoToSubscriptionIdFromPayload(payload: Record<string, unknown> | null) {
+  const metadata = payload?.metadata;
+  const metadataId =
+    typeof metadata === "object" &&
+    metadata !== null &&
+    "conflictingSubscriptionId" in metadata &&
+    typeof metadata.conflictingSubscriptionId === "string"
+      ? metadata.conflictingSubscriptionId
+      : null;
   const directId =
     typeof payload?.id === "string"
       ? payload.id
@@ -142,7 +150,7 @@ function getGoToSubscriptionIdFromPayload(payload: Record<string, unknown> | nul
         ? payload.subscriptionId
         : typeof payload?.resourceId === "string"
           ? payload.resourceId
-          : null;
+          : metadataId;
 
   if (directId) {
     return directId;
@@ -163,6 +171,13 @@ function getGoToSubscriptionIdFromPayload(payload: Record<string, unknown> | nul
 
   return null;
 }
+
+type GoToMessageSubscription = {
+  channelId: string | null;
+  eventTypes: string[];
+  id: string;
+  ownerPhoneNumber: string | null;
+};
 
 export type GoToFailureDetails = {
   constraintMessage: string | null;
@@ -1098,6 +1113,86 @@ export async function createGoToNotificationChannel(input: {
   return payload.channelId;
 }
 
+export async function listGoToMessageSubscriptions(input: {
+  accessToken: string;
+  channelId?: string | null;
+  ownerPhoneNumber?: string | null;
+}) {
+  const subscriptions: GoToMessageSubscription[] = [];
+  let pageMarker: string | null = null;
+
+  do {
+    const url = new URL("https://api.goto.com/messaging/v1/subscriptions");
+    url.searchParams.set("pageSize", "100");
+
+    if (input.channelId) {
+      url.searchParams.set("channelId", input.channelId);
+    }
+
+    if (input.ownerPhoneNumber) {
+      url.searchParams.set("ownerPhoneNumber", input.ownerPhoneNumber);
+    }
+
+    if (pageMarker) {
+      url.searchParams.set("pageMarker", pageMarker);
+    }
+
+    const response = await fetch(url.toString(), {
+      headers: {
+        Authorization: `Bearer ${input.accessToken}`,
+      },
+      method: "GET",
+    });
+
+    if (!response.ok) {
+      const payload = await readGoToApiErrorPayload(response);
+      logGoTo("error", "list-message-subscriptions:failed", {
+        channelId: input.channelId ?? null,
+        constraintMessage: getGoToConstraintMessage(payload),
+        errorCode: payload?.errorCode ?? null,
+        ownerPhoneNumber: input.ownerPhoneNumber ?? null,
+        providerDescription: payload?.description ?? null,
+        providerMessage: payload?.message ?? null,
+        status: response.status,
+      });
+      throw new Error(`GoTo messaging subscription lookup failed with status ${response.status}.`);
+    }
+
+    const payload = (await response.json()) as {
+      items?: Array<{
+        channelId?: string;
+        eventTypes?: string[];
+        id?: string;
+        ownerPhoneNumber?: string;
+      }>;
+      nextPageMarker?: string;
+    };
+
+    for (const item of payload.items ?? []) {
+      if (!item.id) {
+        continue;
+      }
+
+      subscriptions.push({
+        channelId: item.channelId ?? null,
+        eventTypes: item.eventTypes ?? [],
+        id: item.id,
+        ownerPhoneNumber: item.ownerPhoneNumber ?? null,
+      });
+    }
+
+    pageMarker = payload.nextPageMarker ?? null;
+  } while (pageMarker);
+
+  logGoTo("info", "list-message-subscriptions:success", {
+    channelId: input.channelId ?? null,
+    count: subscriptions.length,
+    ownerPhoneNumber: input.ownerPhoneNumber ?? null,
+  });
+
+  return subscriptions;
+}
+
 export async function subscribeToGoToMessages(input: {
   accessToken: string;
   channelId: string;
@@ -1133,7 +1228,16 @@ export async function subscribeToGoToMessages(input: {
     const providerMessage = payload?.message ?? null;
 
     if (response.status === 409) {
-      const existingSubscriptionId = getGoToSubscriptionIdFromPayload(payload);
+      const existingSubscriptionId =
+        getGoToSubscriptionIdFromPayload(payload) ??
+        (
+          await listGoToMessageSubscriptions({
+            accessToken: input.accessToken,
+            channelId: input.channelId,
+            ownerPhoneNumber: input.ownerPhoneNumber,
+          })
+        )[0]?.id ??
+        null;
 
       logGoTo("warn", "subscribe-messages:already-exists", {
         channelId: input.channelId,
@@ -1148,7 +1252,7 @@ export async function subscribeToGoToMessages(input: {
 
       if (!existingSubscriptionId) {
         throw new Error(
-          "GoTo says this advisor already has a text notification subscription, but did not return the subscription id. Unsubscribe the advisor in GoTo or use a new GoTo notification channel, then sync again.",
+          "GoTo says this advisor already has a text notification subscription, but the app could not find its subscription id. Confirm the connected GoTo user created the original subscription, then sync again.",
         );
       }
 

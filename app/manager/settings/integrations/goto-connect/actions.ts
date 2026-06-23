@@ -13,6 +13,7 @@ import {
   getGoToNotificationWebhookUrl,
   getGoToConnectSettings,
   getGoToConnectSettingsWithAccessToken,
+  listGoToMessageSubscriptions,
   resolveGoToAccount,
   resolveGoToLineByExtension,
   resolveGoToLinesByExtensions,
@@ -849,7 +850,7 @@ export async function unsubscribeGoToConnectAdvisorMessagingAction(formData: For
       );
     }
 
-    const subscriptionId = advisor.gotoConnectMessagingSubscriptionId?.trim() ?? null;
+    let subscriptionId = advisor.gotoConnectMessagingSubscriptionId?.trim() ?? null;
     const ownerPhoneNumber = advisor.gotoConnectSmsPhoneNumber?.trim() ?? null;
 
     if (!advisor.gotoConnectMessagingSubscriptionConfiguredAt && !subscriptionId) {
@@ -859,7 +860,7 @@ export async function unsubscribeGoToConnectAdvisorMessagingAction(formData: For
       );
     }
 
-    if (subscriptionId) {
+    if (subscriptionId || ownerPhoneNumber) {
       const settings = await getGoToConnectSettingsWithAccessToken(organizationId);
 
       if (!settings.accessToken) {
@@ -869,11 +870,24 @@ export async function unsubscribeGoToConnectAdvisorMessagingAction(formData: For
         );
       }
 
-      await unsubscribeFromGoToMessages({
-        accessToken: settings.accessToken,
-        ownerPhoneNumber: ownerPhoneNumber ?? "unknown",
-        subscriptionId,
-      });
+      if (!subscriptionId && ownerPhoneNumber && settings.notificationChannelId) {
+        subscriptionId =
+          (
+            await listGoToMessageSubscriptions({
+              accessToken: settings.accessToken,
+              channelId: settings.notificationChannelId,
+              ownerPhoneNumber,
+            })
+          )[0]?.id ?? null;
+      }
+
+      if (subscriptionId) {
+        await unsubscribeFromGoToMessages({
+          accessToken: settings.accessToken,
+          ownerPhoneNumber: ownerPhoneNumber ?? "unknown",
+          subscriptionId,
+        });
+      }
     }
 
     await prisma.user.update({
