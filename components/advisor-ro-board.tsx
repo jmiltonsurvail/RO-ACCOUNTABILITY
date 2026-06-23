@@ -66,6 +66,14 @@ function getDueDateTone(value: string | null) {
   return "bg-blue-50 text-blue-800 ring-blue-100";
 }
 
+function getLatestManagerDispatcherNote(repairOrder: AdvisorRepairOrder) {
+  return (
+    repairOrder.advisorNotes.find(
+      (entry) => entry.userRole === "MANAGER" || entry.userRole === "DISPATCHER",
+    ) ?? null
+  );
+}
+
 export function AdvisorRoBoard({
   repairOrders,
   slaSettings,
@@ -348,11 +356,10 @@ export function AdvisorRoBoard({
                   <th className="px-3 py-2 font-medium">RO</th>
                   <th className="px-3 py-2 font-medium">Customer</th>
                   <th className="px-3 py-2 font-medium">Vehicle</th>
-                  <th className="px-3 py-2 font-medium">Tech</th>
                   <th className="px-3 py-2 font-medium">Status</th>
                   <th className="bg-zinc-100 px-3 py-2 font-semibold text-zinc-800">Due Date</th>
-                  <th className="px-3 py-2 font-medium">Last Contact</th>
-                  <th className="px-3 py-2 font-medium">Priority</th>
+                  <th className="px-3 py-2 font-medium">Tech Promised Date</th>
+                  <th className="px-3 py-2 font-medium">Last Note</th>
                   <th className="px-3 py-2 font-medium">Actions</th>
                 </tr>
               </thead>
@@ -361,6 +368,8 @@ export function AdvisorRoBoard({
                   const blocker = repairOrder.blockerState;
                   const contactedToday = hasRepairOrderContactToday(repairOrder);
                   const dueDate = blocker?.techPromisedDate ?? repairOrder.promisedAtNormalized;
+                  const latestManagerDispatcherNote =
+                    getLatestManagerDispatcherNote(repairOrder);
                   const latestContact = repairOrder.contactRecords[0] ?? null;
                   const latestCallRecord =
                     repairOrder.callSessions[0] ??
@@ -444,14 +453,6 @@ export function AdvisorRoBoard({
                           </p>
                           <p className="mt-0.5 text-xs text-zinc-500">{repairOrder.mode}</p>
                         </td>
-                        <td className="px-3 py-3 align-middle text-zinc-700">
-                          {repairOrder.techNumber !== null
-                            ? `Tech ${repairOrder.techNumber}`
-                            : "Unassigned"}
-                          {repairOrder.techName ? (
-                            <p className="mt-0.5 text-xs text-zinc-500">{repairOrder.techName}</p>
-                          ) : null}
-                        </td>
                         <td className="px-3 py-3 align-middle">
                           <div className="flex flex-wrap gap-1.5">
                             <span
@@ -508,12 +509,24 @@ export function AdvisorRoBoard({
                           </span>
                         </td>
                         <td className="px-3 py-3 align-middle text-zinc-700">
-                          {latestContact ? formatDateTime(latestContact.contactedAt) : "No contact"}
+                          {blocker?.techPromisedDate
+                            ? formatDateTime(blocker.techPromisedDate)
+                            : "Not set"}
                         </td>
-                        <td className="px-3 py-3 align-middle">
-                          <span className="rounded-md bg-zinc-100 px-2 py-1 font-mono text-xs font-semibold text-zinc-800">
-                            {repairOrder.priorityScore}
-                          </span>
+                        <td className="max-w-xs px-3 py-3 align-middle text-zinc-700">
+                          {latestManagerDispatcherNote ? (
+                            <div>
+                              <p className="line-clamp-2 text-sm leading-5">
+                                {latestManagerDispatcherNote.note}
+                              </p>
+                              <p className="mt-1 text-xs text-zinc-500">
+                                {latestManagerDispatcherNote.userLabel ?? "Staff"} ·{" "}
+                                {formatDateTime(latestManagerDispatcherNote.createdAt)}
+                              </p>
+                            </div>
+                          ) : (
+                            "No manager/dispatcher note"
+                          )}
                         </td>
                         <td className="px-3 py-3 align-middle">
                           {callHref ? (
@@ -533,7 +546,7 @@ export function AdvisorRoBoard({
                       </tr>
                       {selected ? (
                         <tr className="border-t border-zinc-100 bg-zinc-50/70">
-                          <td colSpan={9} className="px-4 py-4">
+                          <td colSpan={8} className="px-4 py-4">
                             <div className="grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
                               <section className="grid content-start gap-4">
                                 <div className="rounded-lg border border-zinc-200 bg-white p-4">

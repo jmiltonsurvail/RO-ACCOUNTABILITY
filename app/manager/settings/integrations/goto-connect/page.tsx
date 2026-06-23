@@ -274,9 +274,6 @@ export default async function ManagerGoToConnectSettingsPage({
         <section className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
           <div>
             <h3 className="text-2xl font-semibold text-slate-950">GoTo Diagnostics</h3>
-            <p className="mt-2 text-sm text-slate-600">
-              Compare these values between organizations when one org works and another does not.
-            </p>
           </div>
           <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {diagnosticItems.map((item) => (
