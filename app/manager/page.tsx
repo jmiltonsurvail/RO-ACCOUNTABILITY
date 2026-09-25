@@ -33,7 +33,8 @@ export default async function ManagerPage() {
           repairOrders={activeRepairOrders.map((repairOrder) => ({
             advisorName: repairOrder.advisorName,
             asmNumber: repairOrder.asmNumber,
-            blockerState: repairOrder.blockerState
+            latestCheckIn: repairOrder.latestCheckIn,
+          blockerState: repairOrder.blockerState
               ? {
                   blockerReason: repairOrder.blockerState.blockerReason,
                   blockerStartedAt: repairOrder.blockerState.blockerStartedAt.toISOString(),

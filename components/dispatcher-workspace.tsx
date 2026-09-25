@@ -8,6 +8,7 @@ import { type RepairOrderContactPhoneEntry } from "@/components/repair-order-pho
 import { type SlaSettingsValues } from "@/lib/sla-settings";
 
 type DispatcherOrder = {
+  latestCheckIn?: unknown;
   advisorName: string | null;
   advisorNotes: RepairOrderNoteEntry[];
   asmNumber: number;

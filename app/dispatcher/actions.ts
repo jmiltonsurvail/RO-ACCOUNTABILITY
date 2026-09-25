@@ -1,10 +1,23 @@
 "use server";
 
-import { ActivityType, Prisma, Role } from "@prisma/client";
+import { ActivityType, BlockerReason, Prisma, Role } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { requireOrganizationId, requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { blockerFormSchema, clearBlockerSchema } from "@/lib/validation";
+
+import { checkInSchema, readCheckIn } from "@/lib/check-in";
+
+const checkInBlockerReasons: Record<string, BlockerReason> = {
+  "None": BlockerReason.OTHER_NOTES_REQUIRED,
+  "Waiting on GM/TAC": BlockerReason.WAITING_ON_TSB_OR_TECHNICAL_INFORMATION,
+  "Waiting on Parts": BlockerReason.WAITING_ON_SPECIAL_ORDER_OR_SPECIALTY_PART,
+  "Waiting on Customer Approval": BlockerReason.WAITING_ON_CUSTOMER_APPROVAL,
+  "Waiting on Warranty Approval": BlockerReason.WAITING_ON_EXTENDED_WARRANTY_AUTHORIZATION,
+  "Waiting on Technician": BlockerReason.TECH_BEHIND_ON_CURRENT_JOB,
+  "Waiting on Bay/Equipment": BlockerReason.OTHER_NOTES_REQUIRED,
+  "Other": BlockerReason.OTHER_NOTES_REQUIRED,
+};
 
 export type ActionState = {
   error?: string;
@@ -295,4 +308,57 @@ export async function clearBlockerAction(
   revalidatePath("/manager/reports");
 
   return { success: `Cleared blocker for RO ${parsed.data.roNumber}.` };
+}
+
+export async function saveCheckInAction(formData: FormData): Promise<ActionState> {
+  const session = await requireRole([Role.DISPATCHER, Role.MANAGER]);
+  const organizationId = requireOrganizationId(session);
+  const parsed = checkInSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: "Complete all four required choices and check the dates and details." };
+  const input = parsed.data;
+  try {
+    const result = await prisma.$transaction(async transaction => {
+      const ro = await transaction.repairOrder.findUnique({
+        where: { organizationId_roNumber: { organizationId, roNumber: input.roNumber } },
+        include: { blockerState: true },
+      });
+      if (!ro?.isActive) return { error: "This RO is no longer active or available. Refresh the board." };
+      const now = new Date();
+      const checkIn = { ...input, specificTime: input.nextUpdate === "Specific time" ? input.specificTime : "", savedAt: now.toISOString(), savedBy: session.user.name || session.user.email || "Dispatcher" };
+      const blockerReason = checkInBlockerReasons[input.blocker];
+      const isBlocked = input.blocker !== "None";
+      const techPromisedDate = parseDateInput(input.techPromisedDate);
+      const foremanNotes = input.details ? appendBlockerNote({ actorRole: session.user.role, existingNotes: ro.blockerState?.foremanNotes, newNote: input.details, timestamp: now }) : ro.blockerState?.foremanNotes;
+      const blockerData = { blockerReason, isBlocked, techPromisedDate, foremanNotes, dispatcherUserId: session.user.id, blockerStartedAt: ro.blockerState?.isBlocked && ro.blockerState.blockerReason === blockerReason ? ro.blockerState.blockerStartedAt : now };
+      await transaction.blockerState.upsert({ where: { repairOrderId: ro.id }, create: { ...blockerData, repairOrderId: ro.id }, update: blockerData });
+      await transaction.repairOrder.update({ where: { id: ro.id }, data: { latestCheckIn: checkIn, ...(techPromisedDate ? { promisedAtNormalized: techPromisedDate, promisedRaw: input.techPromisedDate } : {}) } });
+      await transaction.activityLog.create({ data: { repairOrderId: ro.id, userId: session.user.id, type: ActivityType.CHECK_IN_SAVED, message: `Check-in: ${input.status}. ${input.actionCompleted}. Blocker: ${input.blocker}. Next: ${input.nextStep}.`, metadata: checkIn } });
+      return { success: `Saved check-in for RO ${input.roNumber}.` };
+    });
+    for (const path of ["/dispatcher", "/manager", "/advisor", "/manager/reports"]) revalidatePath(path);
+    return result;
+  } catch {
+    return { error: "The check-in could not be saved. Your entries are still here; please try again." };
+  }
+}
+
+export async function getCheckInHistoryAction(roNumber: number, cursor: string | null = null) {
+  const session = await requireRole([Role.DISPATCHER, Role.MANAGER, Role.ADVISOR, Role.TECH]);
+  const organizationId = requireOrganizationId(session);
+  if (!Number.isSafeInteger(roNumber) || roNumber <= 0) throw new Error("Invalid RO number");
+  const records = await prisma.activityLog.findMany({
+    where: { type: ActivityType.CHECK_IN_SAVED, repairOrder: { organizationId, roNumber } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: 21,
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    select: { id: true, metadata: true },
+  });
+  const page = records.slice(0, 20);
+  return {
+    entries: page.flatMap(record => {
+      const checkIn = readCheckIn(record.metadata);
+      return checkIn ? [{ id: record.id, checkIn }] : [];
+    }),
+    nextCursor: records.length > 20 ? page[page.length - 1].id : null,
+  };
 }

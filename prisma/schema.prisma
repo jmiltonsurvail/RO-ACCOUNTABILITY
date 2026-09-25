@@ -49,6 +49,7 @@ enum ActivityType {
   IMPORT_ROW_SYNCED
   IMPORT_ROW_SKIPPED
   RO_INACTIVATED
+  CHECK_IN_SAVED
   BLOCKER_UPSERTED
   BLOCKER_CLEARED
   CONTACT_UPDATED
@@ -216,6 +217,7 @@ model RepairOrder {
   isActive             Boolean       @default(true)
   lastImportBatchId    String?
   lastImportBatch      ImportBatch?  @relation(fields: [lastImportBatchId], references: [id], onDelete: SetNull)
+  latestCheckIn        Json?
   rawSourceData        Json
   blockerState         BlockerState?
   contactState         ContactState?

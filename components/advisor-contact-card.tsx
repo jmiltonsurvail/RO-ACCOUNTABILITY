@@ -1,5 +1,7 @@
 "use client";
 
+import { CheckInSummary } from "@/components/check-in-summary";
+
 import { type RepairValue } from "@prisma/client";
 import { useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -64,6 +66,7 @@ function getRepairValueBadgeClasses(value: RepairValue) {
 }
 
 export type AdvisorRepairOrder = {
+  latestCheckIn?: unknown;
   advisorName: string | null;
   advisorNotes: RepairOrderNoteEntry[];
   asmNumber: number;
@@ -406,7 +409,8 @@ export function AdvisorContactCard({
               }`}
               title="Internal Notes"
             >
-              <RepairOrderNotes
+              <CheckInSummary value={repairOrder.latestCheckIn} />
+                                  <RepairOrderNotes
                 canAdd
                 notes={repairOrder.advisorNotes}
                 roNumber={repairOrder.roNumber}

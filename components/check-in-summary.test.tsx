@@ -1,0 +1,25 @@
+import React from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { CheckInSummary } from "./check-in-summary";
+const { history } = vi.hoisted(() => ({ history: vi.fn() }));
+vi.mock("@/app/dispatcher/actions", () => ({ getCheckInHistoryAction: history }));
+const checkIn = { roNumber: 101, status: "Repairing", actionCompleted: "Repair performed", blocker: "None", nextStep: "Road test/QC", nextUpdate: "", specificTime: "", details: "Replaced part", techPromisedDate: "", savedAt: "2026-09-25T15:00:00Z", savedBy: "Alex" };
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+it("starts compact and loads paginated history only on request", async () => {
+  history.mockResolvedValueOnce({ entries: [{ id: "first", checkIn }], nextCursor: "first" }).mockResolvedValueOnce({ entries: [{ id: "second", checkIn: { ...checkIn, status: "Diagnosing" } }], nextCursor: null });
+  const onRowClick = vi.fn();
+  const { container } = render(<div onClick={onRowClick}><CheckInSummary value={checkIn} /></div>);
+  expect(container.querySelector("details")?.open).toBe(false);
+  expect(history).not.toHaveBeenCalled();
+  const user = userEvent.setup();
+  await user.click(container.querySelector("summary")!);
+  expect(container.querySelector("details")?.open).toBe(true);
+  expect(onRowClick).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "View check-in history" }));
+  await waitFor(() => expect(history).toHaveBeenCalledWith(101, null));
+  await user.click(await screen.findByRole("button", { name: "Load older check-ins" }));
+  await waitFor(() => expect(history).toHaveBeenLastCalledWith(101, "first"));
+  expect(await screen.findByText("Diagnosing")).toBeTruthy();
+});

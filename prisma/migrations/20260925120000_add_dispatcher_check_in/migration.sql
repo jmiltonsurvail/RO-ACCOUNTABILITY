@@ -1,0 +1,2 @@
+ALTER TABLE "RepairOrder" ADD COLUMN "latestCheckIn" JSONB;
+ALTER TYPE "ActivityType" ADD VALUE 'CHECK_IN_SAVED';

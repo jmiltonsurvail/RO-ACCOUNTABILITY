@@ -29,22 +29,23 @@ import {
   hasUnresolvedMissedInboundCall,
   isMissedInboundCall,
 } from "@/lib/call-session-status";
-import { InlineBlockerEditor } from "@/components/inline-blocker-editor";
+import { CheckInRound } from "@/components/check-in-round";
+import { CheckInSummary } from "@/components/check-in-summary";
 import { blockerReasonLabels, repairValueLabels } from "@/lib/constants";
 import {
   compareRepairOrderUrgency,
   hasRepairOrderContactToday,
   getRepairOrderDueDate,
-  getRepairOrderUrgencyScore,
   isRepairOrderAtRisk,
   isRepairOrderDueToday,
   isRepairOrderOverdue,
   needsRepairOrderContact,
 } from "@/lib/repair-order-urgency";
 import { type SlaSettingsValues } from "@/lib/sla-settings";
-import { cn, formatDateOnly, formatDateTime, hoursSince } from "@/lib/utils";
+import { cn, formatDateOnly, formatDateTime } from "@/lib/utils";
 
 type ActiveRepairOrder = {
+  latestCheckIn?: unknown;
   advisorName: string | null;
   advisorNotes: RepairOrderNoteEntry[];
   asmNumber: number;
@@ -204,6 +205,7 @@ export function ActiveRoBoard({
   title: string;
 }) {
   const router = useRouter();
+  const [checkInOrders, setCheckInOrders] = useState<ActiveRepairOrder[] | null>(null);
   const [search, setSearch] = useState("");
   const [asmFilter, setAsmFilter] = useState("all");
   const [tagFilter, setTagFilter] = useState("all");
@@ -985,6 +987,10 @@ export function ActiveRoBoard({
         </div>
       </>
 
+      {actionMode === "edit" && (checkInOrders ? <CheckInRound orders={checkInOrders} onClose={() => setCheckInOrders(null)} /> : <div className="flex flex-wrap items-center gap-3 rounded-lg border border-blue-100 bg-blue-50 p-4">
+        <button disabled={!filteredRepairOrders.length} onClick={() => setCheckInOrders([...filteredRepairOrders])} className="rounded-md bg-blue-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">Start check-ins · {filteredRepairOrders.length} ROs</button>
+        <p className="text-sm text-slate-600">Filter by technician, then work through this list with Save & next RO.</p>
+      </div>)}
       <div className="max-h-[56rem] overflow-y-auto rounded-lg border border-zinc-200 bg-white">
         {filteredRepairOrders.length === 0 ? (
           <div className="px-6 py-10 text-center text-sm text-zinc-500">
@@ -1031,6 +1037,7 @@ export function ActiveRoBoard({
                       <h3 className="mt-2 text-lg font-semibold text-zinc-900">
                         {repairOrder.customerName}
                       </h3>
+                      <CheckInSummary value={repairOrder.latestCheckIn} />
                       <p className="mt-1 text-sm text-zinc-500">
                         {repairOrder.year} {repairOrder.model} · {repairOrder.mode}
                       </p>
@@ -1199,7 +1206,7 @@ export function ActiveRoBoard({
                     : null;
 
                   return (
-                    <div className="grid gap-4 xl:grid-cols-[1fr_0.9fr]">
+                    <div className={cn("grid gap-4", actionMode !== "edit" && "xl:grid-cols-[1fr_0.9fr]")}>
                       <section className="rounded-lg border border-zinc-200 bg-white p-4">
                         <p className="font-mono text-sm font-semibold text-zinc-900">
                           RO {repairOrder.roNumber}
@@ -1207,6 +1214,7 @@ export function ActiveRoBoard({
                         <h3 className="mt-2 text-2xl font-semibold text-zinc-900">
                           {repairOrder.customerName}
                         </h3>
+                        <CheckInSummary value={repairOrder.latestCheckIn} />
                         <p className="mt-1 text-sm text-zinc-500">
                           {repairOrder.year} {repairOrder.model} · {repairOrder.mode}
                         </p>
@@ -1235,22 +1243,12 @@ export function ActiveRoBoard({
                         </div>
                       </section>
 
-                      <section className="rounded-lg border border-zinc-200 bg-white p-4">
+                      {actionMode !== "edit" && (<section className="rounded-lg border border-zinc-200 bg-white p-4">
                         <p className="text-xs uppercase tracking-[0.08em] text-zinc-500">
                           Actions
                         </p>
                         <div className="mt-3 grid gap-3">
-                          {actionMode === "edit" ? (
-                            <InlineBlockerEditor
-                              blockerReason={blocker?.blockerReason ?? null}
-                              isBlocked={blocked}
-                              key={`${repairOrder.roNumber}-${blocker?.blockerReason ?? "none"}-${
-                                blocker?.techPromisedDate ?? "none"
-                              }`}
-                              roNumber={repairOrder.roNumber}
-                              techPromisedDate={blocker?.techPromisedDate ?? null}
-                            />
-                          ) : blocked ? (
+                          {blocked ? (
                             <ClearBlockerButton roNumber={repairOrder.roNumber} />
                           ) : (
                             <p className="text-sm text-zinc-500">
@@ -1267,7 +1265,7 @@ export function ActiveRoBoard({
                             </button>
                           ) : null}
                         </div>
-                      </section>
+                      </section>)}
                     </div>
                   );
                 })()
@@ -1304,7 +1302,6 @@ export function ActiveRoBoard({
                   const needsContact = needsRepairOrderContact(repairOrder);
                   const overdue = isRepairOrderOverdue(repairOrder, now);
                   const dueToday = isRepairOrderDueToday(repairOrder, now);
-                  const urgencyScore = getRepairOrderUrgencyScore(repairOrder, slaSettings, now);
                   const expanded = expandedRows.has(repairOrder.roNumber);
                   const latestContact = repairOrder.contactRecords[0] ?? null;
                   const latestCallRecord = getLatestCallRecord(repairOrder);
@@ -1435,17 +1432,8 @@ export function ActiveRoBoard({
                             ) : null}
                           </div>
                         </td>
-                        <td className="max-w-52 px-3 py-3 align-middle">
-                          <p className="truncate text-sm text-zinc-900">
-                            {blocked && blocker
-                              ? blockerReasonLabels[blocker.blockerReason]
-                              : "No active blocker"}
-                          </p>
-                          <p className="mt-0.5 text-xs text-zinc-500">
-                            {blocked && blocker
-                              ? `${hoursSince(blocker.blockerStartedAt)}h blocked`
-                              : `Priority ${urgencyScore}`}
-                          </p>
+                        <td className="min-w-72 max-w-sm px-3 py-3 align-middle">
+                          <CheckInSummary value={repairOrder.latestCheckIn} />
                         </td>
                         <td className="px-3 py-3 align-middle">
                           <span
@@ -1477,7 +1465,7 @@ export function ActiveRoBoard({
                       {expanded ? (
                         <tr className="border-t border-zinc-100 bg-zinc-50/70">
                           <td colSpan={9} className="px-4 py-4">
-                            <div className="grid gap-4 lg:grid-cols-[1fr_1fr_0.95fr]">
+                            <div className={cn("grid gap-4", actionMode === "edit" ? "lg:grid-cols-2" : "lg:grid-cols-[1fr_1fr_0.95fr]")}>
                               <div className="rounded-lg border border-zinc-200 bg-white p-4">
                                 <p className="text-xs uppercase tracking-[0.08em] text-zinc-500">
                                   Work Snapshot
@@ -1554,22 +1542,12 @@ export function ActiveRoBoard({
                                 <ContactHistoryList entries={repairOrder.contactRecords} />
                               </div>
 
-                              <div className="rounded-lg border border-zinc-200 bg-white p-4">
+                              {actionMode !== "edit" && (<div className="rounded-lg border border-zinc-200 bg-white p-4">
                                 <p className="text-xs uppercase tracking-[0.08em] text-zinc-500">
                                   Actions
                                 </p>
                                 <div className="mt-3 grid gap-3">
-                                  {actionMode === "edit" ? (
-                                    <InlineBlockerEditor
-                                      blockerReason={blocker?.blockerReason ?? null}
-                                      isBlocked={blocked}
-                                      key={`${repairOrder.roNumber}-${blocker?.blockerReason ?? "none"}-${
-                                        blocker?.techPromisedDate ?? "none"
-                                      }`}
-                                      roNumber={repairOrder.roNumber}
-                                      techPromisedDate={blocker?.techPromisedDate ?? null}
-                                    />
-                                  ) : blocked ? (
+                                  {blocked ? (
                                     <ClearBlockerButton roNumber={repairOrder.roNumber} />
                                   ) : (
                                     <p className="text-sm text-zinc-500">
@@ -1593,7 +1571,7 @@ export function ActiveRoBoard({
                                     </div>
                                   ) : null}
                                 </div>
-                              </div>
+                              </div>)}
                             </div>
                           </td>
                         </tr>

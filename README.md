@@ -76,3 +76,20 @@ npm run lint
 npm run test
 npm run build
 ```
+
+### Dispatcher check-in rounds
+
+Filter the dispatcher board by technician (and any other desired filters), then
+select **Start check-ins**. The round captures the filtered RO order. Status,
+action completed, blocker, and next step are required for each save; next update,
+short details, and tech promised date are optional. Specific time requires a date
+and time, entered in the dispatcher's browser timezone. Save & next RO advances
+only after a successful save. Exit warns when the current form has unsaved edits.
+
+Each save stores the latest summary on the RO and a full snapshot in the activity
+log. Summaries appear on dispatcher, manager, and advisor boards. Existing blocker
+state is synchronized for filters and reporting; selecting None clears it. Complete
+is a check-in status and does not remove the RO from the active import list.
+
+Before deploying this feature, apply the committed migration with
+`npx prisma migrate deploy`, then regenerate the Prisma client and build the app.

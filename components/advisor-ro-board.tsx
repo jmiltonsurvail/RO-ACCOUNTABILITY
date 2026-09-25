@@ -1,5 +1,7 @@
 "use client";
 
+import { CheckInSummary } from "@/components/check-in-summary";
+
 import { Fragment, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -500,8 +502,8 @@ export function AdvisorRoBoard({
                             ? formatDateTime(blocker.techPromisedDate)
                             : "Not set"}
                         </td>
-                        <td className="max-w-xs px-3 py-3 align-middle text-zinc-700">
-                          {blocker ? blockerReasonLabels[blocker.blockerReason] : "No blocker"}
+                        <td className="min-w-72 max-w-sm px-3 py-3 align-middle text-zinc-700">
+                          <CheckInSummary value={repairOrder.latestCheckIn} />
                         </td>
                         <td className="px-3 py-3 align-middle">
                           {callHref ? (
@@ -602,6 +604,7 @@ export function AdvisorRoBoard({
                                   <div className="mt-3 space-y-2 text-sm text-zinc-700">
                                     <p>RO: {repairOrder.roNumber}</p>
                                     <p>Customer: {repairOrder.customerName}</p>
+                          <CheckInSummary value={repairOrder.latestCheckIn} />
                                     <p>
                                       Vehicle: {repairOrder.year} {repairOrder.model}
                                     </p>
@@ -666,6 +669,7 @@ export function AdvisorRoBoard({
                                   }`}
                                   title="Internal Notes"
                                 >
+                                  <CheckInSummary value={repairOrder.latestCheckIn} />
                                   <RepairOrderNotes
                                     canAdd
                                     notes={repairOrder.advisorNotes}

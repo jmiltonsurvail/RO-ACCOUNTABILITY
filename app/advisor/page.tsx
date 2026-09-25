@@ -36,7 +36,8 @@ export default async function AdvisorPage() {
     return {
       advisorName: repairOrder.advisorName,
       asmNumber: repairOrder.asmNumber,
-      blockerState: repairOrder.blockerState
+      latestCheckIn: repairOrder.latestCheckIn,
+          blockerState: repairOrder.blockerState
         ? {
             blockerReason: repairOrder.blockerState.blockerReason,
             blockerStartedAt: repairOrder.blockerState.blockerStartedAt.toISOString(),

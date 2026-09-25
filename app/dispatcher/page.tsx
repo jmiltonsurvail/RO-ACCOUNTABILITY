@@ -27,6 +27,7 @@ export default async function DispatcherPage() {
         repairOrders={repairOrders.map((repairOrder) => ({
           advisorName: repairOrder.advisorName,
           asmNumber: repairOrder.asmNumber,
+          latestCheckIn: repairOrder.latestCheckIn,
           blockerState: repairOrder.blockerState
             ? {
                 blockerReason: repairOrder.blockerState.blockerReason,
