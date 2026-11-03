@@ -85,6 +85,7 @@ export function GoToConnectSettingsForm({
               </p>
               <p>
                 <span className="font-semibold text-slate-900">Required Scopes:</span>{" "}
+                <span className="font-mono text-slate-900">identity: voice-admin.v1.read voice-admin.v1.write</span>{" "}
                 <span className="font-mono text-slate-900">users.v1.lines.read</span>{" "}
                 <span className="font-mono text-slate-900">calls.v2.initiate</span>{" "}
                 <span className="font-mono text-slate-900">call-events.v1.events.read</span>{" "}
@@ -96,7 +97,7 @@ export function GoToConnectSettingsForm({
               </p>
               <p>
                 <span className="font-semibold text-slate-900">GoTo User:</span> Use a super
-                admin or admin account that can access the account users and lines.
+                admin account that can access the account users, lines, and advisor messaging.
               </p>
             </div>
           </div>
@@ -149,8 +150,8 @@ export function GoToConnectSettingsForm({
             </p>
             <p className="mt-2 text-sm text-slate-600">
               Save the remaining options, then use the{" "}
-              <span className="font-semibold text-slate-900">Advisor Extension Map</span>{" "}
-              below to connect each ASM extension to a GoTo line.
+              <span className="font-semibold text-slate-900">Advisor connections</span>{" "}
+              above to connect each advisor to a GoTo user, calling line, and optional SMS number.
             </p>
           </div>
         </div>

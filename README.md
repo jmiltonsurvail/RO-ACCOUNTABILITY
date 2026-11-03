@@ -93,3 +93,53 @@ is a check-in status and does not remove the RO from the active import list.
 
 Before deploying this feature, apply the committed migration with
 `npx prisma migrate deploy`, then regenerate the Prisma client and build the app.
+
+### Advisor calls and SMS setup
+
+Managers use **Settings → Integrations → GoTo Connect → Advisor connections**.
+Load GoTo resources, select the existing GoTo user, direct extension, and optional
+SMS number, then review and apply the changes. GoTo primary-assignment conflicts
+require correction in GoTo Admin. Setup never buys numbers, creates users, moves
+another user's primary extension, changes call routing, or sends a test call/text.
+
+Deploy the `20261029120000_advisor_goto_setup` migration with
+`npx prisma migrate deploy`, run `npx prisma generate`, and build before starting
+the updated app. The migration adds an SMS resource ID, durable setup history,
+and database enforcement of one line/normalized SMS number per advisor within an
+organization. Existing duplicates remain visible for correction; no advisor is
+automatically disconnected. This migration was exercised on a disposable local
+PostgreSQL database, not the application's configured database.
+
+Add `identity:`, `voice-admin.v1.read`, and `voice-admin.v1.write` to the GoTo OAuth
+client, retaining its existing scopes, then reconnect with a super admin account.
+The identity scope supplies searchable user names/email addresses from the Admin
+API. Existing integrations can keep calling/texting while awaiting reconnect;
+the new configuration flow reports missing permissions rather than guessing.
+Set `NEXTAUTH_URL` to the reachable HTTPS app origin for incoming notifications.
+
+**Recovery:** Every apply operation retains its review and completed steps in
+Setup history. After a timeout or partial failure, use Check again and create a
+fresh review; completed GoTo changes are inspected before another write. A
+replacement SMS subscription is established before the saved mapping changes and
+before the old subscription is retired. Retry pending cleanup from Setup history.
+Local disconnect retains GoTo permissions and assignments. Setup requests are
+serialized per organization with a ten-minute crash-recovery lease; a running
+request has a bounded provider-request deadline. Status checks verify configuration,
+not delivery or carrier approval. Confirm the advisor's device, registration,
+outbound call/text, and correctly routed inbound reply using a designated test phone.
+
+Provider contracts: [GoTo Connect API](https://developer.goto.com/GoToConnect/),
+[Admin API](https://developer.goto.com/admin/), and
+[SMS setup guide](https://developer.goto.com/guides/GoToConnect/12_Send_SMS/).
+
+The provider and React tests run with `npm test`. For database-backed setup,
+concurrency, and recovery tests, first migrate a **disposable local database** whose
+name starts with `codex_goto_`, then run:
+
+```bash
+GOTO_TEST_DATABASE_URL='postgresql://USER@localhost:5432/codex_goto_test' \
+  npx vitest run lib/goto-advisor-setup.integration.test.ts
+```
+
+Those tests simulate GoTo HTTP responses and create/delete only their own local
+fixtures. Without `GOTO_TEST_DATABASE_URL`, database integration tests are skipped.

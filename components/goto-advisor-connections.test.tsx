@@ -1,0 +1,37 @@
+import React from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { GoToAdvisorConnections } from "./goto-advisor-connections";
+const actions = vi.hoisted(() => ({ discover: vi.fn(), preview: vi.fn(), apply: vi.fn(), history: vi.fn(), check: vi.fn(), disconnect: vi.fn(), cleanup: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/app/manager/settings/integrations/goto-connect/advisor-actions", () => ({ discoverAdvisorGoToAction: actions.discover, previewAdvisorGoToAction: actions.preview, applyAdvisorGoToAction: actions.apply, advisorGoToHistoryAction: actions.history, checkAdvisorGoToAction: actions.check, disconnectAdvisorGoToAction: actions.disconnect, cleanupAdvisorGoToAction: actions.cleanup }));
+const advisor = { id: "advisor", name: "Alex", email: "alex@example.com", asmNumber: 1, gotoConnectLineId: null, gotoConnectExtension: null, gotoConnectUserKey: null, gotoConnectSmsPhoneNumberId: null, gotoConnectSmsPhoneNumber: null, gotoConnectMessagingSubscriptionId: null };
+const directory = { users: [{ key: "user", name: "Alex", email: "alex@example.com" }], lines: [{ id: "line", number: "0012", name: "Alex Desk", assignedPrimaryUserKey: "user" }, { id: "taken", number: "0020", name: "Other Desk" }], numbers: [{ id: "sms", number: "+15555550100", name: "Alex SMS", status: "ACTIVE" }], assignments: [{ id: "other", name: "Sam", gotoConnectLineId: "taken" }] };
+afterEach(() => { cleanup(); vi.resetAllMocks(); });
+it("lets managers search and review before making a GoTo change", async () => {
+  actions.discover.mockResolvedValue({ data: directory }); actions.history.mockResolvedValue({ data: [] });
+  actions.preview.mockResolvedValue({ data: { id: "review", changes: ["Grant texting permission"], snapshot: { assessment: { blockers: [] } } } });
+  actions.apply.mockResolvedValue({ data: "Configuration saved" });
+  render(<GoToAdvisorConnections advisors={[advisor]} />); const user = userEvent.setup();
+  expect(actions.discover).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Load GoTo users and numbers" }));
+  await user.type(screen.getByRole("textbox", { name: "Search calling extension" }), "0012");
+  await user.selectOptions(screen.getByLabelText("Calling extension"), "line");
+  expect((screen.getByLabelText("GoTo user") as HTMLSelectElement).value).toBe("user");
+  await user.selectOptions(screen.getByLabelText("SMS number (optional)"), "sms");
+  await user.click(screen.getByRole("button", { name: "Review changes" }));
+  await waitFor(() => expect(actions.preview).toHaveBeenCalledWith({ advisorId: "advisor", userKey: "user", lineId: "line", numberId: "sms" }));
+  expect(actions.apply).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Apply changes" }));
+  await waitFor(() => expect(actions.apply).toHaveBeenCalledWith("review"));
+});
+it("disables assigned lines and shows recovery instructions after discovery failure", async () => {
+  actions.discover.mockResolvedValueOnce({ data: directory }).mockResolvedValueOnce({ data: null, error: "Reconnect GoTo" });
+  render(<GoToAdvisorConnections advisors={[advisor]} />); const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Load GoTo users and numbers" }));
+  expect((screen.getByRole("option", { name: /Assigned to Sam/ }) as HTMLOptionElement).disabled).toBe(true);
+  await user.click(screen.getByRole("button", { name: "Refresh available resources" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Reconnect GoTo");
+  expect(screen.getByText("GoTo setup instructions and test checklist")).toBeTruthy();
+});

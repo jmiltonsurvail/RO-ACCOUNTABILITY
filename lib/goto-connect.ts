@@ -189,6 +189,9 @@ export type GoToFailureDetails = {
 };
 
 export const goToOauthScopes = [
+  "identity:",
+  "voice-admin.v1.read",
+  "voice-admin.v1.write",
   "users.v1.lines.read",
   "calls.v2.initiate",
   "call-events.v1.events.read",

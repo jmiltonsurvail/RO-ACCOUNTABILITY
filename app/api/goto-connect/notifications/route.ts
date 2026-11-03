@@ -627,10 +627,13 @@ async function processMessagingNotification(input: {
         },
       })
     : [];
-  const ownerAdvisor =
-    advisorCandidates.find(
-      (advisor) => normalizePhoneDigits(advisor.gotoConnectSmsPhoneNumber) === ownerPhoneDigits,
-    ) ?? null;
+  const matchingAdvisors = advisorCandidates.filter(
+    (advisor) => normalizePhoneDigits(advisor.gotoConnectSmsPhoneNumber) === ownerPhoneDigits,
+  );
+  if (matchingAdvisors.length > 1) {
+    return { matched: false, reason: "ambiguous-advisor-sms-assignment", type: "messaging" };
+  }
+  const ownerAdvisor = matchingAdvisors[0] ?? null;
   const repairOrder = await findInboundRepairOrderByPhone({
     asmNumber: ownerAdvisor?.asmNumber ?? null,
     organizationId: input.organizationId,

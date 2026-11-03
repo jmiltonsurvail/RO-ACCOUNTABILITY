@@ -140,6 +140,7 @@ model User {
   gotoConnectExtension String?
   gotoConnectLineId    String?
   gotoConnectUserKey   String?
+  gotoConnectSmsPhoneNumberId String?
   gotoConnectSmsPhoneNumber String?
   gotoConnectMessagingSubscriptionId String?
   gotoConnectMessagingSubscriptionConfiguredAt DateTime?
@@ -463,4 +464,24 @@ model CallSession {
   @@index([organizationId, requestedAt])
   @@index([repairOrderId, missedInboundCall])
   @@index([repairOrderId, requestedAt])
+}
+
+// Durable review, progress, and cleanup history. activeOrganization is a bounded setup lease.
+model GoToAdvisorSetupOperation {
+  id String @id @default(cuid())
+  organizationId String
+  advisorId String
+  managerId String
+  accountKey String
+  selection Json
+  snapshot Json
+  fingerprint String
+  status String @default("REVIEW")
+  progress Json @default("[]")
+  cleanup Json @default("[]")
+  activeOrganization String? @unique
+  leaseExpiresAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([organizationId, advisorId, createdAt])
 }

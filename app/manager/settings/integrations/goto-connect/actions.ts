@@ -11,23 +11,17 @@ import { logGoTo } from "@/lib/goto-debug";
 import {
   createGoToNotificationChannel,
   getGoToNotificationWebhookUrl,
-  getGoToConnectSettings,
   getGoToConnectSettingsWithAccessToken,
-  listGoToMessageSubscriptions,
   resolveGoToAccount,
-  resolveGoToLineByExtension,
   resolveGoToLinesByExtensions,
   subscribeToGoToCallEventReports,
   subscribeToGoToCallEvents,
-  subscribeToGoToMessages,
   testGoToConnection,
-  unsubscribeFromGoToMessages,
 } from "@/lib/goto-connect";
 import { logActivity } from "@/lib/data";
 import { getPlatformIntegrationSettings } from "@/lib/platform-integrations";
 import { prisma } from "@/lib/prisma";
 import {
-  gotoConnectAdvisorExtensionSchema,
   gotoConnectSettingsSchema,
 } from "@/lib/validation";
 
@@ -148,134 +142,6 @@ async function syncGoToCallTracking(input: {
   };
 }
 
-async function syncGoToMessaging(input: {
-  accessToken: string;
-  organizationId: string;
-}) {
-  logGoTo("info", "messaging-setup:start", {
-    organizationId: input.organizationId,
-  });
-
-  const [existing, advisors] = await Promise.all([
-    prisma.goToConnectSettings.findUnique({
-    where: {
-      organizationId: input.organizationId,
-    },
-    select: {
-      notificationChannelId: true,
-      notificationWebhookToken: true,
-    },
-    }),
-    prisma.user.findMany({
-      where: {
-        active: true,
-        gotoConnectSmsPhoneNumber: {
-          not: null,
-        },
-        organizationId: input.organizationId,
-        role: Role.ADVISOR,
-      },
-      select: {
-        asmNumber: true,
-        gotoConnectMessagingSubscriptionConfiguredAt: true,
-        gotoConnectMessagingSubscriptionId: true,
-        gotoConnectSmsPhoneNumber: true,
-        id: true,
-      },
-    }),
-  ]);
-
-  const advisorsWithSms = advisors.filter((advisor) =>
-    Boolean(advisor.gotoConnectSmsPhoneNumber?.trim()),
-  );
-
-  if (advisorsWithSms.length === 0) {
-    throw new Error("Add at least one advisor SMS phone number before enabling text notifications.");
-  }
-
-  const origin = process.env.NEXTAUTH_URL?.trim();
-
-  if (!origin) {
-    throw new Error("NEXTAUTH_URL must be set before GoTo messaging can be configured.");
-  }
-
-  const webhookToken = existing?.notificationWebhookToken ?? randomBytes(24).toString("hex");
-  const webhookUrl = getGoToNotificationWebhookUrl({
-    origin,
-    webhookToken,
-  });
-  const notificationChannelId =
-    existing?.notificationChannelId ??
-    (await createGoToNotificationChannel({
-      accessToken: input.accessToken,
-      channelNickname: `servicesyncnow-${input.organizationId.slice(0, 18)}`,
-      webhookUrl,
-    }));
-
-  const results: Array<{
-    advisorId: string;
-    alreadyConfigured: boolean;
-    asmNumber: number | null;
-    ownerPhoneNumber: string;
-    subscriptionId: string | null;
-  }> = [];
-
-  for (const advisor of advisorsWithSms) {
-    const ownerPhoneNumber = advisor.gotoConnectSmsPhoneNumber!.trim();
-    const hasLocalSubscription = Boolean(
-      advisor.gotoConnectMessagingSubscriptionConfiguredAt,
-    );
-    const subscription = hasLocalSubscription
-      ? {
-          alreadyExists: true,
-          subscriptionId: advisor.gotoConnectMessagingSubscriptionId,
-        }
-      : await subscribeToGoToMessages({
-          accessToken: input.accessToken,
-          channelId: notificationChannelId,
-          ownerPhoneNumber,
-        });
-    const alreadyConfigured = hasLocalSubscription || subscription.alreadyExists;
-
-    if (!hasLocalSubscription) {
-      await prisma.user.update({
-        where: {
-          id: advisor.id,
-        },
-        data: {
-          gotoConnectMessagingSubscriptionConfiguredAt: new Date(),
-          gotoConnectMessagingSubscriptionId: subscription.subscriptionId,
-        },
-      });
-    }
-
-    results.push({
-      advisorId: advisor.id,
-      alreadyConfigured,
-      asmNumber: advisor.asmNumber,
-      ownerPhoneNumber,
-      subscriptionId: subscription.subscriptionId,
-    });
-  }
-
-  await prisma.goToConnectSettings.update({
-    where: {
-      organizationId: input.organizationId,
-    },
-    data: {
-      notificationChannelId,
-      notificationWebhookToken: webhookToken,
-    },
-  });
-
-  return {
-    alreadyConfigured: results.every((result) => result.alreadyConfigured),
-    advisorCount: results.length,
-    results,
-    notificationChannelId,
-    notificationWebhookToken: webhookToken,
-  };
-}
 
 async function upsertGoToClientSettings(input: {
   autoAnswer: boolean;
@@ -351,41 +217,12 @@ async function reResolveAdvisorLines(input: {
     extensions: advisors.map((advisor) => advisor.gotoConnectExtension),
   });
 
-  let updatedCount = 0;
-  let unresolvedCount = 0;
-
-  await prisma.$transaction(
-    advisors.map((advisor) => {
-      const extension = advisor.gotoConnectExtension?.trim() ?? null;
-      const resolvedLine = extension ? lineMap.get(extension) : null;
-      const nextLineId = resolvedLine?.lineId ?? null;
-      const nextUserKey = resolvedLine?.userKey ?? null;
-
-      if (nextLineId !== advisor.gotoConnectLineId || nextUserKey !== advisor.gotoConnectUserKey) {
-        updatedCount += 1;
-      }
-
-      if (extension && !nextLineId) {
-        unresolvedCount += 1;
-      }
-
-      return prisma.user.update({
-        where: {
-          id: advisor.id,
-        },
-        data: {
-          gotoConnectLineId: nextLineId,
-          gotoConnectUserKey: nextUserKey,
-        },
-      });
-    }),
-  );
-
-  return {
-    advisorCount: advisors.length,
-    unresolvedCount,
-    updatedCount,
-  };
+  // Existing identities and mappings are only changed through the reviewed setup flow.
+  const unresolvedCount = advisors.filter(advisor => {
+    const line = lineMap.get(advisor.gotoConnectExtension?.trim() || "");
+    return !line || line.lineId !== advisor.gotoConnectLineId || line.userKey !== advisor.gotoConnectUserKey;
+  }).length;
+  return { advisorCount: advisors.length, unresolvedCount, updatedCount: 0 };
 }
 
 export async function updateGoToConnectSettingsAction(
@@ -504,7 +341,7 @@ export async function updateGoToConnectSettingsAction(
 
   return {
     success: reResolvedSummary
-      ? `GoTo Connect settings saved for account ${nextAccountKey}. Re-resolved ${reResolvedSummary.updatedCount} advisor line mappings.`
+      ? `GoTo Connect settings saved for account ${nextAccountKey}. Checked advisor mappings; ${reResolvedSummary.unresolvedCount} need review in Advisor connections.`
       : `GoTo Connect settings saved for account ${nextAccountKey}.`,
   };
 }
@@ -683,119 +520,11 @@ export async function testGoToConnectSettingsAction(
   return { success: result.message };
 }
 
-export async function updateGoToConnectAdvisorExtensionAction(formData: FormData) {
-  const session = await requireRole([Role.MANAGER]);
-  const organizationId = requireOrganizationId(session);
-
-  const parsed = gotoConnectAdvisorExtensionSchema.safeParse({
-    gotoConnectExtension: formData.get("gotoConnectExtension"),
-    gotoConnectSmsPhoneNumber: formData.get("gotoConnectSmsPhoneNumber"),
-    userId: formData.get("userId"),
-  });
-
-  if (!parsed.success) {
-    return;
-  }
-
-  const settings = await getGoToConnectSettings(organizationId);
-  const runtimeSettings = await getGoToConnectSettingsWithAccessToken(organizationId);
-  const existingAdvisor = await prisma.user.findFirst({
-    where: {
-      id: parsed.data.userId,
-      organizationId,
-    },
-    select: {
-      asmNumber: true,
-      gotoConnectExtension: true,
-      gotoConnectLineId: true,
-      gotoConnectSmsPhoneNumber: true,
-      gotoConnectUserKey: true,
-      id: true,
-    },
-  });
-
-  if (!existingAdvisor) {
-    return;
-  }
-
-  const nextExtension = parsed.data.gotoConnectExtension ?? null;
-  const nextSmsPhoneNumber = parsed.data.gotoConnectSmsPhoneNumber ?? null;
-  const resolvedLine = await resolveGoToLineByExtension({
-    accessToken: runtimeSettings.accessToken,
-    accountKey: settings.accountKey,
-    extension: nextExtension,
-  });
-
-  await prisma.user.update({
-    where: { id: existingAdvisor.id },
-    data: {
-      gotoConnectExtension: nextExtension,
-      gotoConnectLineId: resolvedLine?.lineId ?? null,
-      gotoConnectUserKey: resolvedLine?.userKey ?? null,
-      gotoConnectMessagingSubscriptionConfiguredAt:
-        nextSmsPhoneNumber === existingAdvisor.gotoConnectSmsPhoneNumber
-          ? undefined
-          : null,
-      gotoConnectMessagingSubscriptionId:
-        nextSmsPhoneNumber === existingAdvisor.gotoConnectSmsPhoneNumber
-          ? undefined
-          : null,
-      gotoConnectSmsPhoneNumber: nextSmsPhoneNumber,
-    },
-  });
-
-  await logActivity({
-    message: `Updated GoTo line mapping for ASM ${existingAdvisor.asmNumber}.`,
-    metadata: {
-      asmNumber: existingAdvisor.asmNumber,
-      previousExtension: existingAdvisor.gotoConnectExtension,
-      previousLineId: existingAdvisor.gotoConnectLineId,
-      previousSmsPhoneNumber: existingAdvisor.gotoConnectSmsPhoneNumber,
-      previousUserKey: existingAdvisor.gotoConnectUserKey,
-      resolvedLineId: resolvedLine?.lineId ?? null,
-      resolvedLineName: resolvedLine?.lineName ?? null,
-      resolvedUserKey: resolvedLine?.userKey ?? null,
-      updatedExtension: nextExtension,
-      updatedSmsPhoneNumber: nextSmsPhoneNumber,
-    },
-    type: ActivityType.GOTO_CONNECT_LINE_MAPPING_UPDATED,
-    userId: session.user.id,
-  });
-
-  revalidatePath("/manager/settings/integrations/goto-connect");
-
-  if (!nextExtension) {
-    redirect(
-      "/manager/settings/integrations/goto-connect?extensionStatus=success&extensionMessage=" +
-        encodeURIComponent(`Saved GoTo settings for ASM ${existingAdvisor.asmNumber}.`),
-    );
-  }
-
-  if (!runtimeSettings.accessToken || !settings.accountKey) {
-    redirect(
-      "/manager/settings/integrations/goto-connect?extensionStatus=error&extensionMessage=" +
-        encodeURIComponent(
-          `Saved extension ${nextExtension} for ASM ${existingAdvisor.asmNumber}, but GoTo is not fully connected yet. Connect GoTo and confirm the account key, then re-resolve the advisor mappings.`,
-        ),
-    );
-  }
-
-  if (!resolvedLine) {
-    redirect(
-      "/manager/settings/integrations/goto-connect?extensionStatus=error&extensionMessage=" +
-        encodeURIComponent(
-          `Saved extension ${nextExtension} for ASM ${existingAdvisor.asmNumber}, but no matching GoTo line was found. Check the extension in GoTo exactly, including any leading zeroes.`,
-        ),
-    );
-  }
-
-  redirect(
-    "/manager/settings/integrations/goto-connect?extensionStatus=success&extensionMessage=" +
-      encodeURIComponent(
-        `Resolved ASM ${existingAdvisor.asmNumber} to GoTo line ${resolvedLine.lineId}${resolvedLine.lineName ? ` (${resolvedLine.lineName})` : ""}.`,
-      ),
-  );
+export async function updateGoToConnectAdvisorExtensionAction() {
+  await requireRole([Role.MANAGER]);
+  redirect("/manager/settings/integrations/goto-connect#advisor-connections");
 }
+
 
 export async function reResolveGoToConnectAdvisorExtensionsAction() {
   const session = await requireRole([Role.MANAGER]);
@@ -813,7 +542,7 @@ export async function reResolveGoToConnectAdvisorExtensionsAction() {
   });
 
   await logActivity({
-    message: "Re-resolved GoTo advisor line mappings.",
+    message: "Checked GoTo advisor line mappings without changing identity.",
     metadata: summary,
     type: ActivityType.GOTO_CONNECT_LINE_MAPPINGS_RERESOLVED,
     userId: session.user.id,
@@ -822,133 +551,11 @@ export async function reResolveGoToConnectAdvisorExtensionsAction() {
   revalidatePath("/manager/settings/integrations/goto-connect");
 }
 
-export async function unsubscribeGoToConnectAdvisorMessagingAction(formData: FormData) {
-  const session = await requireRole([Role.MANAGER]);
-  const organizationId = requireOrganizationId(session);
-  const userId = String(formData.get("userId") || "");
-
-  if (!userId) {
-    redirect(
-      "/manager/settings/integrations/goto-connect?extensionStatus=error&extensionMessage=" +
-        encodeURIComponent("Select an advisor before unsubscribing from GoTo text notifications."),
-    );
-  }
-
-  try {
-    const advisor = await prisma.user.findFirst({
-      where: {
-        id: userId,
-        organizationId,
-        role: Role.ADVISOR,
-      },
-      select: {
-        asmNumber: true,
-        gotoConnectMessagingSubscriptionConfiguredAt: true,
-        gotoConnectMessagingSubscriptionId: true,
-        gotoConnectSmsPhoneNumber: true,
-        id: true,
-      },
-    });
-
-    if (!advisor) {
-      redirect(
-        "/manager/settings/integrations/goto-connect?extensionStatus=error&extensionMessage=" +
-          encodeURIComponent("Advisor not found for this organization."),
-      );
-    }
-
-    let subscriptionId = advisor.gotoConnectMessagingSubscriptionId?.trim() ?? null;
-    const ownerPhoneNumber = advisor.gotoConnectSmsPhoneNumber?.trim() ?? null;
-
-    if (!advisor.gotoConnectMessagingSubscriptionConfiguredAt && !subscriptionId) {
-      redirect(
-        "/manager/settings/integrations/goto-connect?extensionStatus=error&extensionMessage=" +
-          encodeURIComponent(`ASM ${advisor.asmNumber ?? "advisor"} is not subscribed.`),
-      );
-    }
-
-    if (subscriptionId || ownerPhoneNumber) {
-      const settings = await getGoToConnectSettingsWithAccessToken(organizationId);
-
-      if (!settings.accessToken) {
-        redirect(
-          "/manager/settings/integrations/goto-connect?extensionStatus=error&extensionMessage=" +
-            encodeURIComponent("Connect GoTo before unsubscribing text notifications."),
-        );
-      }
-
-      if (!subscriptionId && ownerPhoneNumber && settings.notificationChannelId) {
-        subscriptionId =
-          (
-            await listGoToMessageSubscriptions({
-              accessToken: settings.accessToken,
-              channelId: settings.notificationChannelId,
-              ownerPhoneNumber,
-            })
-          )[0]?.id ?? null;
-      }
-
-      if (subscriptionId) {
-        await unsubscribeFromGoToMessages({
-          accessToken: settings.accessToken,
-          ownerPhoneNumber: ownerPhoneNumber ?? "unknown",
-          subscriptionId,
-        });
-      }
-    }
-
-    await prisma.user.update({
-      where: {
-        id: advisor.id,
-      },
-      data: {
-        gotoConnectMessagingSubscriptionConfiguredAt: null,
-        gotoConnectMessagingSubscriptionId: null,
-      },
-    });
-
-    await logActivity({
-      message: `Unsubscribed GoTo text notifications for ASM ${advisor.asmNumber}.`,
-      metadata: {
-        asmNumber: advisor.asmNumber,
-        hadRemoteSubscriptionId: Boolean(subscriptionId),
-        ownerPhoneNumber,
-        subscriptionId,
-      },
-      type: ActivityType.GOTO_CONNECT_SETTINGS_UPDATED,
-      userId: session.user.id,
-    });
-
-    revalidatePath("/manager/settings/integrations/goto-connect");
-    redirect(
-      "/manager/settings/integrations/goto-connect?extensionStatus=success&extensionMessage=" +
-        encodeURIComponent(
-          subscriptionId
-            ? `Unsubscribed ASM ${advisor.asmNumber} from GoTo text notifications.`
-            : `Cleared local GoTo text subscription state for ASM ${advisor.asmNumber}.`,
-        ),
-    );
-  } catch (error) {
-    if (isRedirectError(error)) {
-      throw error;
-    }
-
-    logGoTo("error", "messaging-unsubscribe:failed", {
-      error: error instanceof Error ? error.message : String(error),
-      organizationId,
-      userId,
-    });
-
-    redirect(
-      "/manager/settings/integrations/goto-connect?extensionStatus=error&extensionMessage=" +
-        encodeURIComponent(
-          error instanceof Error
-            ? error.message
-            : "Unable to unsubscribe GoTo text notifications.",
-        ),
-    );
-  }
+export async function unsubscribeGoToConnectAdvisorMessagingAction() {
+  await requireRole([Role.MANAGER]);
+  redirect("/manager/settings/integrations/goto-connect#advisor-connections");
 }
+
 
 export async function syncGoToCallTrackingAction() {
   const session = await requireRole([Role.MANAGER]);
@@ -1015,68 +622,10 @@ export async function syncGoToCallTrackingAction() {
 }
 
 export async function syncGoToMessagingAction() {
-  const session = await requireRole([Role.MANAGER]);
-  const organizationId = requireOrganizationId(session);
-  const settings = await getGoToConnectSettingsWithAccessToken(organizationId);
-
-  if (!settings.accessToken) {
-    redirect(
-      "/manager/settings/integrations/goto-connect?messaging=error&messagingMessage=Connect+GoTo+before+enabling+text+notifications.",
-    );
-  }
-
-  try {
-    const result = await syncGoToMessaging({
-      accessToken: settings.accessToken,
-      organizationId,
-    });
-
-    logGoTo("info", "messaging-setup:complete", {
-      alreadyConfigured: result.alreadyConfigured,
-      advisorCount: result.advisorCount,
-      notificationChannelId: result.notificationChannelId,
-      organizationId,
-      tokenSuffix: result.notificationWebhookToken?.slice(-8) ?? null,
-    });
-
-    await logActivity({
-      message: result.alreadyConfigured
-        ? "GoTo text notifications were already configured."
-        : "Configured GoTo text notifications.",
-      metadata: {
-        advisorCount: result.advisorCount,
-        advisorSubscriptions: result.results,
-        notificationChannelId: result.notificationChannelId,
-      },
-      type: ActivityType.GOTO_CONNECT_SETTINGS_UPDATED,
-      userId: session.user.id,
-    });
-
-    revalidatePath("/manager/settings/integrations/goto-connect");
-    redirect(
-      `/manager/settings/integrations/goto-connect?messaging=success&messagingMessage=${encodeURIComponent(
-        result.alreadyConfigured
-          ? `GoTo text notifications are already configured for ${result.advisorCount} advisor numbers.`
-          : `GoTo text notifications are configured for ${result.advisorCount} advisor numbers.`,
-      )}`,
-    );
-  } catch (error) {
-    if (isRedirectError(error)) {
-      throw error;
-    }
-
-    logGoTo("error", "messaging-setup:failed", {
-      message: error instanceof Error ? error.message : "Unknown error",
-      organizationId,
-    });
-
-    redirect(
-      `/manager/settings/integrations/goto-connect?messaging=error&messagingMessage=${encodeURIComponent(
-        error instanceof Error ? error.message : "Unable to configure GoTo text notifications.",
-      )}`,
-    );
-  }
+  await requireRole([Role.MANAGER]);
+  redirect("/manager/settings/integrations/goto-connect#advisor-connections");
 }
+
 
 export async function connectGoToOauthAction(
   _previousState: GoToConnectSettingsActionState,
