@@ -52,6 +52,7 @@ export default async function ManagerPage() {
                 }
               : null,
             callSessions: repairOrder.callSessions.map((callSession) => ({
+              callCreatedAt: callSession.callCreatedAt?.toISOString() ?? null,
               callAnsweredAt: callSession.callAnsweredAt?.toISOString() ?? null,
               callDirection: callSession.callDirection,
               callEndedAt: callSession.callEndedAt?.toISOString() ?? null,

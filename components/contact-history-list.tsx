@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CallRecordModal } from "@/components/call-record-modal";
+import { CallRecordModal, type CallRecordSummary } from "@/components/call-record-modal";
 import { TextMessageThread, type TextMessageThreadEntry } from "@/components/text-message-thread";
 import {
   getCallDirectionClasses,
@@ -120,10 +120,22 @@ function TextConversationModal({
 }
 
 export function ContactHistoryList({
-  entries,
+  entries: contactEntries,
+  calls = [],
 }: {
   entries: ContactHistoryEntry[];
+  calls?: Array<CallRecordSummary & { requestedAt: string }>;
 }) {
+  const entries = useMemo(() => {
+    const linkedIds = new Set(contactEntries.flatMap(entry => entry.linkedCallRecord ? [entry.linkedCallRecord.callSessionId] : []));
+    const unlinkedCalls: ContactHistoryEntry[] = calls.filter(call => !linkedIds.has(call.callSessionId)).map(call => ({
+      advisorLabel: "Call record",
+      contactedAt: call.callCreatedAt ?? call.requestedAt,
+      customerNotes: call.callSummary || call.goToAiSummary,
+      linkedCallRecord: call,
+    }));
+    return [...contactEntries, ...unlinkedCalls].sort((a, b) => new Date(b.contactedAt).getTime() - new Date(a.contactedAt).getTime());
+  }, [contactEntries, calls]);
   const [selectedEntryIndex, setSelectedEntryIndex] = useState<number | null>(null);
   const selectedEntry =
     selectedEntryIndex !== null ? entries[selectedEntryIndex] ?? null : null;
@@ -223,6 +235,11 @@ export function ContactHistoryList({
               <p className="mt-1 text-xs uppercase tracking-[0.08em] text-zinc-500">
                 {entry.advisorLabel || "Advisor"}
               </p>
+              {entry.linkedCallRecord ? (
+                <button type="button" onClick={() => setSelectedEntryIndex(index)} className="mt-2 rounded-md border border-zinc-300 px-3 py-2 text-xs font-semibold text-zinc-900">
+                  View details, recording &amp; transcript
+                </button>
+              ) : null}
               {entry.customerNotes ? (
                 <p className="mt-2 leading-6 text-slate-600">{entry.customerNotes}</p>
               ) : null}

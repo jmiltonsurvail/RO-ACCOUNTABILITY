@@ -2,6 +2,7 @@ import { Role, TranscriptProcessingStatus } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 import { getServerAuthSession, requireOrganizationId } from "@/lib/auth";
 import { getCallSessionTextAsset } from "@/lib/call-session-assets";
+import { callAssetSelect, parseGoToTranscript, resolveCallAssets } from "@/lib/goto-archive-assets";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(
@@ -29,6 +30,7 @@ export async function GET(
       id: callSessionId,
     },
     select: {
+      ...callAssetSelect,
       asmNumber: true,
       callAnsweredAt: true,
       callDirection: true,
@@ -53,6 +55,7 @@ export async function GET(
         },
       },
       durationSeconds: true,
+      recordingStatus: true,
       transcriptStatus: true,
       transcriptTextObjectKey: true,
       requestedAt: true,
@@ -74,25 +77,32 @@ export async function GET(
   let transcriptText: string | null = null;
   let transcriptError: string | null = null;
 
-  if (
-    callSession.transcriptStatus === TranscriptProcessingStatus.READY &&
-    callSession.transcriptTextObjectKey
-  ) {
-    try {
-      transcriptText = await getCallSessionTextAsset({
-        objectKey: callSession.transcriptTextObjectKey,
-        organizationId: callSession.organizationId,
-        storageBucket: callSession.storageBucket,
-      });
-    } catch (error) {
-      transcriptError =
-        error instanceof Error ? error.message : "Unable to load transcript text.";
+  let audioAvailable = false;
+  let assetError: string | null = null;
+  try {
+    const assets = await resolveCallAssets(callSession);
+    audioAvailable = Boolean(assets.audioKey);
+    if (assets.transcriptKey) {
+      try {
+        const raw = await getCallSessionTextAsset({
+          objectKey: assets.transcriptKey,
+          organizationId: callSession.organizationId,
+          storageBucket: assets.transcriptBucket,
+        });
+        transcriptText = assets.transcriptFormat === "goto-json" ? parseGoToTranscript(raw) : raw;
+      } catch {
+        transcriptError = "Unable to load the transcript from recording storage.";
+      }
     }
+  } catch {
+    assetError = "Unable to check recording storage. Ask your manager to verify the organization's bucket access.";
   }
 
   return NextResponse.json({
+    assetError,
+    recordingStatus: audioAvailable ? "READY" : callSession.recordingStatus,
     audioUrl:
-      callSession.processedRecordingObjectKey || callSession.rawRecordingObjectKey
+      audioAvailable
         ? `/api/call-sessions/${callSession.id}/audio`
         : null,
     callSession: {
@@ -113,7 +123,7 @@ export async function GET(
       repairOrderNumber: callSession.repairOrder.roNumber,
       requestedAt: callSession.requestedAt.toISOString(),
       transcriptError,
-      transcriptStatus: callSession.transcriptStatus,
+      transcriptStatus: transcriptText !== null ? TranscriptProcessingStatus.READY : callSession.transcriptStatus,
       transcriptText,
       wasConnected: callSession.wasConnected,
     },

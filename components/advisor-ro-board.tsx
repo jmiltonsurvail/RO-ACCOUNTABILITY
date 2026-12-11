@@ -1,5 +1,6 @@
 "use client";
 
+
 import { CheckInSummary } from "@/components/check-in-summary";
 
 import { Fragment, useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -586,13 +587,14 @@ export function AdvisorRoBoard({
                                   </p>
                                 </CollapsibleSection>
 
+
                                 <CollapsibleSection
                                   meta={`${repairOrder.contactRecords.length} ${
                                     repairOrder.contactRecords.length === 1 ? "Entry" : "Entries"
                                   }`}
                                   title="Contact History"
                                 >
-                                  <ContactHistoryList entries={repairOrder.contactRecords} />
+                                  <ContactHistoryList entries={repairOrder.contactRecords} calls={repairOrder.callSessions} />
                                 </CollapsibleSection>
                               </section>
 

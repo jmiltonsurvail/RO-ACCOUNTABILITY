@@ -1,5 +1,6 @@
 "use client";
 
+
 import { type BlockerReason, type RepairValue } from "@prisma/client";
 import {
   Fragment,
@@ -62,6 +63,7 @@ type ActiveRepairOrder = {
     customerNotes: string | null;
   } | null;
   callSessions: Array<{
+    callCreatedAt?: string | null;
     callAnsweredAt: string | null;
     callDirection: string | null;
     callEndedAt: string | null;
@@ -166,6 +168,7 @@ function getAsmDisplayLabel(input: { advisorName: string | null; asmNumber: numb
 
 function getCallAttemptTimestamp(
   callAttempt: {
+    callCreatedAt?: string | null;
     callAnsweredAt: string | null;
     callEndedAt: string | null;
     requestedAt?: string;
@@ -1539,7 +1542,7 @@ export function ActiveRoBoard({
                                   primaryPhone={repairOrder.phone}
                                   roNumber={repairOrder.roNumber}
                                 />
-                                <ContactHistoryList entries={repairOrder.contactRecords} />
+                                <ContactHistoryList entries={repairOrder.contactRecords} calls={repairOrder.callSessions} />
                               </div>
 
                               {actionMode !== "edit" && (<div className="rounded-lg border border-zinc-200 bg-white p-4">

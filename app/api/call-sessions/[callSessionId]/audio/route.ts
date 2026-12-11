@@ -2,6 +2,7 @@ import { Role } from "@prisma/client";
 import { type NextRequest } from "next/server";
 import { getServerAuthSession, requireOrganizationId } from "@/lib/auth";
 import { getCallSessionS3Object } from "@/lib/call-session-assets";
+import { callAssetSelect, resolveCallAssets } from "@/lib/goto-archive-assets";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(
@@ -29,10 +30,11 @@ export async function GET(
       id: callSessionId,
     },
     select: {
+      ...callAssetSelect,
       asmNumber: true,
       id: true,
       organizationId: true,
-      processedRecordingObjectKey: true,
+      recordingStatus: true,
       rawRecordingObjectKey: true,
       storageBucket: true,
     },
@@ -49,23 +51,18 @@ export async function GET(
     return new Response("Forbidden.", { status: 403 });
   }
 
-  const objectKey =
-    callSession.processedRecordingObjectKey || callSession.rawRecordingObjectKey;
-
-  if (!objectKey) {
-    return new Response("Recording not available.", { status: 404 });
-  }
-
   try {
+    const assets = await resolveCallAssets(callSession);
+    const objectKey = assets.audioKey;
+    if (!objectKey) return new Response("Recording not available.", { status: 404 });
     const asset = await getCallSessionS3Object({
       objectKey,
       organizationId: callSession.organizationId,
-      storageBucket: callSession.storageBucket,
+      storageBucket: assets.audioBucket,
     });
 
     return new Response(asset.body, {
       headers: {
-        "Accept-Ranges": "bytes",
         "Cache-Control": "private, max-age=60",
         "Content-Length": String(asset.contentLength),
         "Content-Type": asset.contentType,

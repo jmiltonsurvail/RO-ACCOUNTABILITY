@@ -11,7 +11,9 @@ import {
 } from "@/lib/call-session-status";
 import { formatDateTime } from "@/lib/utils";
 
-type CallRecordSummary = {
+export type CallRecordSummary = {
+  callCreatedAt?: string | null;
+  requestedAt?: string;
   callAnsweredAt: string | null;
   callDirection?: string | null;
   callEndedAt: string | null;
@@ -35,6 +37,8 @@ type CallRecordModalProps = {
 
 type CallRecordResponse = {
   audioUrl: string | null;
+  assetError?: string | null;
+  recordingStatus?: "PENDING" | "READY" | "FAILED";
   callSession: {
     callAnsweredAt: string | null;
     callDirection: string | null;
@@ -164,7 +168,7 @@ export function CallRecordModal({
           <div>
             <p className="text-xs uppercase tracking-[0.08em] text-zinc-500">Call Record</p>
             <h2 className="mt-1 text-xl font-semibold text-zinc-900">
-              Contacted {formatDateTime(contactTimestamp)}
+              Call {formatDateTime(state.data?.callSession.callCreatedAt ?? callRecord.callCreatedAt ?? state.data?.callSession.requestedAt ?? callRecord.requestedAt ?? contactTimestamp)}
             </h2>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span
@@ -205,6 +209,7 @@ export function CallRecordModal({
             </div>
           ) : state.data ? (
             <div className="grid gap-5 lg:grid-cols-[0.95fr_1.05fr]">
+              {state.data.assetError ? <p role="alert" className="text-sm text-rose-700 lg:col-span-2">{state.data.assetError}</p> : null}
               <div className="space-y-5">
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
                   <p className="text-xs uppercase tracking-[0.18em] text-slate-400">Call Summary</p>
@@ -254,11 +259,11 @@ export function CallRecordModal({
                   </div>
                 </div>
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                  <p className="text-xs uppercase tracking-[0.18em] text-slate-400">Player</p>
+                  <p className="text-xs uppercase tracking-[0.18em] text-slate-400">Recording</p>
                   {state.data.audioUrl ? (
                     <audio className="mt-3 w-full" controls preload="metadata" src={state.data.audioUrl} />
                   ) : (
-                    <p className="mt-2 text-sm text-slate-500">Recording audio is not available yet.</p>
+                    <p className="mt-2 text-sm text-slate-500">{state.data.recordingStatus === "FAILED" ? "Recording could not be retrieved. Contact your manager to check recording storage." : "No recording has been received for this call. Missed calls may not have a recording."}</p>
                   )}
                 </div>
               </div>
@@ -273,7 +278,7 @@ export function CallRecordModal({
                   </pre>
                 ) : (
                   <p className="mt-3 text-sm text-slate-500">
-                    Transcript is not available yet.
+                    {transcriptStatus === "FAILED" ? "Transcription failed. Contact your manager to check processing." : transcriptStatus === "PROCESSING" ? "Transcript is processing. Reopen this call to check for updates." : "No transcript is available for this call yet. A recording is required for transcription."}
                   </p>
                 )}
               </div>

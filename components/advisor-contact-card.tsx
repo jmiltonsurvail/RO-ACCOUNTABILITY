@@ -1,5 +1,6 @@
 "use client";
 
+
 import { CheckInSummary } from "@/components/check-in-summary";
 
 import { type RepairValue } from "@prisma/client";
@@ -27,6 +28,7 @@ import { hasRepairOrderContactToday } from "@/lib/repair-order-urgency";
 import { cn, formatDateTime, hoursSince } from "@/lib/utils";
 
 type AdvisorCallAttempt = {
+  callCreatedAt?: string | null;
   callAnsweredAt: string | null;
   callDirection?: string | null;
   callEndedAt: string | null;
@@ -39,12 +41,13 @@ type AdvisorCallAttempt = {
   goToPrimaryRecordingId: string | null;
   missedInboundCall?: boolean | null;
   requestedAt: string;
-  transcriptStatus: string;
+  transcriptStatus: "FAILED" | "PENDING" | "PROCESSING" | "READY";
   wasConnected: boolean | null;
 };
 
 function getCallAttemptTimestamp(
   callAttempt: {
+    callCreatedAt?: string | null;
     callAnsweredAt: string | null;
     callEndedAt: string | null;
     requestedAt?: string;
@@ -346,7 +349,7 @@ export function AdvisorContactCard({
               }`}
               title="Contact History"
             >
-              <ContactHistoryList entries={repairOrder.contactRecords} />
+              <ContactHistoryList entries={repairOrder.contactRecords} calls={repairOrder.callSessions} />
             </CollapsibleSection>
           </section>
 

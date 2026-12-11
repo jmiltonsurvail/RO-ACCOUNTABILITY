@@ -14,6 +14,7 @@ const roCardInclude = {
     orderBy: { requestedAt: "desc" },
     take: 8,
     select: {
+      callCreatedAt: true,
       callAnsweredAt: true,
       callDirection: true,
       callEndedAt: true,
@@ -76,6 +77,7 @@ const roCardInclude = {
       },
       callSession: {
         select: {
+          callCreatedAt: true,
           callAnsweredAt: true,
           callDirection: true,
           callEndedAt: true,
@@ -114,6 +116,7 @@ const activeRepairOrderBoardInclude = {
     orderBy: { requestedAt: "desc" },
     take: 8,
     select: {
+      callCreatedAt: true,
       callAnsweredAt: true,
       callDirection: true,
       callEndedAt: true,
@@ -176,6 +179,7 @@ const activeRepairOrderBoardInclude = {
       },
       callSession: {
         select: {
+          callCreatedAt: true,
           callAnsweredAt: true,
           callDirection: true,
           callEndedAt: true,

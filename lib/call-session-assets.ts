@@ -1,10 +1,8 @@
-import { GetObjectCommand, S3Client, type GetObjectCommandOutput } from "@aws-sdk/client-s3";
+import { GetObjectCommand, type GetObjectCommandOutput } from "@aws-sdk/client-s3";
 import { Readable } from "node:stream";
 import { getRecordingStorageSettings } from "@/lib/recording-storage-settings";
 
-function getS3Client(region: string) {
-  return new S3Client({ region });
-}
+import { getRecordingS3Client } from "@/lib/recording-s3-client";
 
 async function streamToBuffer(body: GetObjectCommandOutput["Body"]) {
   if (!body) {
@@ -49,7 +47,7 @@ export async function getCallSessionS3Object(input: {
     throw new Error("AWS region and S3 bucket are required before loading call assets.");
   }
 
-  const s3 = getS3Client(settings.awsRegion);
+  const s3 = await getRecordingS3Client(settings.awsRegion);
   const object = await s3.send(
     new GetObjectCommand({
       Bucket: bucket,
@@ -62,7 +60,9 @@ export async function getCallSessionS3Object(input: {
   return {
     body: buffer,
     contentLength: object.ContentLength ?? buffer.byteLength,
-    contentType: object.ContentType?.trim() || "application/octet-stream",
+    contentType: object.ContentType?.trim() && object.ContentType !== "application/octet-stream"
+      ? object.ContentType
+      : input.objectKey.endsWith(".mp3") ? "audio/mpeg" : "application/octet-stream",
   };
 }
 

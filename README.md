@@ -143,3 +143,19 @@ GOTO_TEST_DATABASE_URL='postgresql://USER@localhost:5432/codex_goto_test' \
 
 Those tests simulate GoTo HTTP responses and create/delete only their own local
 fixtures. Without `GOTO_TEST_DATABASE_URL`, database integration tests are skipped.
+
+### Archived GoTo recordings and transcripts
+
+Opening a call in Contact History discovers existing recordings in the organization's
+configured S3 bucket under `archive/YYYY/MM/DD/*~call~<GoTo ID>.mp3`. It reads GoTo
+transcript JSON from `YYYY/MM/DD/*~<GoTo ID>.json`, including final segments in time
+order. Discovery uses exact recording/conversation/session identifiers, UTC date
+folders around the call, and paginated listings. It does not guess by customer phone
+or time alone, modify bucket contents, or regenerate existing transcripts.
+
+The server uses the AWS credentials saved in Platform Integrations when both are
+present; otherwise it uses the AWS SDK's server credential chain. Access must allow
+listing and reading the organization's bucket. Existing READY assets remain supported.
+Archive discovery runs when viewing a call and does not change the database's
+background-processing status. Production database identifiers and saved settings must
+correspond to the exported GoTo files; an unmatched call remains unavailable.
