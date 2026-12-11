@@ -1,5 +1,7 @@
 "use client";
 
+import { RentalCarToggle } from "@/components/rental-car-toggle";
+
 
 import { CheckInSummary } from "@/components/check-in-summary";
 
@@ -507,6 +509,7 @@ export function AdvisorRoBoard({
                           <CheckInSummary value={repairOrder.latestCheckIn} />
                         </td>
                         <td className="px-3 py-3 align-middle">
+                          <RentalCarToggle roNumber={repairOrder.roNumber} hasRentalCar={repairOrder.contactState?.hasRentalCar ?? false} />
                           {callHref ? (
                             <a
                               className="inline-flex h-8 items-center justify-center rounded-md border border-zinc-300 px-3 text-xs font-semibold text-zinc-800 transition hover:border-zinc-900 hover:text-zinc-950"

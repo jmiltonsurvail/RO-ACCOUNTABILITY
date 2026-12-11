@@ -1,5 +1,7 @@
 "use client";
 
+import { RentalCarToggle } from "@/components/rental-car-toggle";
+
 
 import { CheckInSummary } from "@/components/check-in-summary";
 
@@ -245,6 +247,7 @@ export function AdvisorContactCard({
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2 border-t border-zinc-100 pt-3">
+        <RentalCarToggle roNumber={repairOrder.roNumber} hasRentalCar={repairOrder.contactState?.hasRentalCar ?? false} />
         <button
           className="rounded-md border border-zinc-300 px-3 py-2 text-xs font-semibold text-zinc-800 transition hover:border-zinc-900 hover:text-zinc-950"
           onClick={() => setIsExpanded((current) => !current)}

@@ -130,6 +130,52 @@ export async function updateContactAction(
   };
 }
 
+export async function updateRentalCarAction(
+  previousState: ActionState = {},
+  formData: FormData,
+): Promise<ActionState> {
+  void previousState;
+  const session = await requireRole([Role.ADVISOR, Role.MANAGER]);
+  const organizationId = requireOrganizationId(session);
+  const roNumber = Number(formData.get("roNumber"));
+  const rentalValue = formData.get("hasRentalCar");
+  if (!Number.isInteger(roNumber) || roNumber <= 0 ||
+      (rentalValue !== "true" && rentalValue !== "false")) {
+    return { error: "Unable to save rental car status.", saved: false };
+  }
+  const repairOrder = await prisma.repairOrder.findUnique({
+    where: { organizationId_roNumber: { organizationId, roNumber } },
+    select: { id: true, asmNumber: true },
+  });
+  if (!repairOrder) {
+    return { error: "That RO could not be found.", saved: false };
+  }
+  if (session.user.role === Role.ADVISOR && repairOrder.asmNumber !== session.user.asmNumber) {
+    return { error: "That RO is not assigned to your ASM number.", saved: false };
+  }
+  const hasRentalCar = rentalValue === "true";
+  await prisma.$transaction(async (transaction) => {
+    await transaction.contactState.upsert({
+      where: { repairOrderId: repairOrder.id },
+      update: { hasRentalCar },
+      create: { repairOrderId: repairOrder.id, hasRentalCar },
+    });
+    await transaction.activityLog.create({
+      data: {
+        message: hasRentalCar ? "Rental car added to RO." : "Rental car removed from RO.",
+        metadata: { actorRole: session.user.role, hasRentalCar },
+        repairOrderId: repairOrder.id,
+        type: ActivityType.CONTACT_UPDATED,
+        userId: session.user.id,
+      },
+    });
+  });
+  for (const path of ["/advisor", "/dispatcher", "/manager", "/manager/alerts", "/manager/reports"]) {
+    revalidatePath(path);
+  }
+  return { saved: true, success: hasRentalCar ? "Rental car added." : "Rental car removed." };
+}
+
 export async function addRepairOrderNoteAction(
   previousState: ActionState = {},
   formData: FormData,

@@ -1,5 +1,7 @@
 "use client";
 
+import { RentalCarToggle } from "@/components/rental-car-toggle";
+
 
 import { type BlockerReason, type RepairValue } from "@prisma/client";
 import {
@@ -1114,6 +1116,7 @@ export function ActiveRoBoard({
                   </div>
 
                   <div className="mt-4 flex flex-wrap gap-2 border-t border-zinc-100 pt-3">
+                    {contactMode === "edit" ? <RentalCarToggle roNumber={repairOrder.roNumber} hasRentalCar={repairOrder.contactState?.hasRentalCar ?? false} /> : null}
                     <button
                       className="rounded-md border border-zinc-300 px-3 py-2 text-xs font-semibold text-zinc-800 transition hover:border-zinc-900 hover:text-zinc-950"
                       onClick={() => toggleExpandedRow(repairOrder.roNumber)}
@@ -1413,6 +1416,7 @@ export function ActiveRoBoard({
                                   ? "Contacted"
                                   : "No Contact Today"}
                             </span>
+                            {contactMode === "edit" ? <RentalCarToggle roNumber={repairOrder.roNumber} hasRentalCar={repairOrder.contactState?.hasRentalCar ?? false} /> : null}
                             {hasRentalCar ? (
                               <span className="rounded-md bg-rose-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">
                                 Rental
